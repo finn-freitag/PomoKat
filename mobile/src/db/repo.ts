@@ -1,0 +1,526 @@
+import { CUT_TYPES, DEFAULT_VISIBILITY, MEADOW_COLORS, STATUS_ORDER } from '@/domain/constants';
+import type {
+  CareLog,
+  Graft,
+  GraftWithVariety,
+  LogType,
+  Meadow,
+  Photo,
+  PhotoKind,
+  PublicVisibility,
+  Tree,
+  TreeSummary,
+  Variety,
+} from '@/domain/types';
+import { pointInPolygon, type LatLng } from '@/lib/geo';
+import { shortId, uuid } from '@/lib/id';
+import { notifyChange } from '@/lib/store';
+import { getDb } from './db';
+
+type Row = Record<string, any>;
+type SqlParam = string | number | null;
+
+const now = () => new Date().toISOString();
+const NOT_DELETED = 'deleted_at IS NULL';
+
+function parseJson<T>(s: unknown, fallback: T): T {
+  if (typeof s !== 'string' || !s) return fallback;
+  try {
+    return JSON.parse(s) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+async function insert(table: string, data: Row) {
+  const db = await getDb();
+  const keys = Object.keys(data);
+  await db.runAsync(
+    `INSERT INTO ${table} (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`,
+    keys.map((k) => data[k] as SqlParam),
+  );
+}
+
+async function update(table: string, id: string, patch: Row) {
+  const db = await getDb();
+  const data: Row = { ...patch, updated_at: now() };
+  const keys = Object.keys(data);
+  await db.runAsync(
+    `UPDATE ${table} SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`,
+    [...keys.map((k) => data[k] as SqlParam), id],
+  );
+}
+
+async function softDelete(table: string, where: string, params: SqlParam[]) {
+  const db = await getDb();
+  const ts = now();
+  await db.runAsync(`UPDATE ${table} SET deleted_at = ?, updated_at = ? WHERE ${where} AND ${NOT_DELETED}`, [ts, ts, ...params]);
+}
+
+function newSyncFields() {
+  const ts = now();
+  return { id: uuid(), created_at: ts, updated_at: ts, deleted_at: null };
+}
+
+// ───────────────────────── Einstellungen ─────────────────────────
+
+export type Settings = {
+  userName: string;
+  tileSource: string;
+  customTileUrl: string;
+  uploadWifiOnly: boolean;
+  cloudUrl: string;
+  lastMapView: string; // JSON {lat,lng,zoom}
+};
+
+const DEFAULT_SETTINGS: Settings = {
+  userName: '',
+  tileSource: 'esri',
+  customTileUrl: '',
+  uploadWifiOnly: true,
+  cloudUrl: '',
+  lastMapView: '',
+};
+
+export async function getSettings(): Promise<Settings> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<{ key: string; value: string }>('SELECT key, value FROM settings');
+  const s: Settings = { ...DEFAULT_SETTINGS };
+  for (const r of rows) {
+    if (!(r.key in s)) continue;
+    const def = (DEFAULT_SETTINGS as Row)[r.key];
+    (s as Row)[r.key] = typeof def === 'boolean' ? r.value === '1' : r.value;
+  }
+  return s;
+}
+
+export async function setSetting<K extends keyof Settings>(key: K, value: Settings[K], silent = false) {
+  const db = await getDb();
+  const v = typeof value === 'boolean' ? (value ? '1' : '0') : String(value);
+  await db.runAsync('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', [key, v]);
+  if (!silent) notifyChange();
+}
+
+// ───────────────────────── Flächen / Wiesen ─────────────────────────
+
+function toMeadow(r: Row): Meadow {
+  return {
+    ...(r as Meadow),
+    polygon: parseJson<LatLng[]>(r.polygon, []),
+    visibility: { ...DEFAULT_VISIBILITY, ...parseJson<Partial<PublicVisibility>>(r.visibility, {}) },
+  };
+}
+
+export type MeadowSummary = Meadow & { tree_count: number };
+
+export async function listMeadows(): Promise<MeadowSummary[]> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<Row>(
+    `SELECT m.*, (SELECT COUNT(*) FROM trees t WHERE t.meadow_id = m.id AND t.deleted_at IS NULL) AS tree_count
+     FROM meadows m WHERE m.${NOT_DELETED} ORDER BY m.name COLLATE NOCASE`,
+  );
+  return rows.map((r) => ({ ...toMeadow(r), tree_count: r.tree_count }));
+}
+
+export async function getMeadow(id: string): Promise<Meadow | null> {
+  const db = await getDb();
+  const r = await db.getFirstAsync<Row>(`SELECT * FROM meadows WHERE id = ?`, [id]);
+  return r ? toMeadow(r) : null;
+}
+
+export async function createMeadow(polygon: LatLng[], name?: string): Promise<string> {
+  const db = await getDb();
+  const count = (await db.getFirstAsync<{ c: number }>(`SELECT COUNT(*) AS c FROM meadows`))?.c ?? 0;
+  const f = newSyncFields();
+  await insert('meadows', {
+    ...f,
+    name: name ?? `Wiese ${count + 1}`,
+    polygon: JSON.stringify(polygon),
+    color: MEADOW_COLORS[count % MEADOW_COLORS.length],
+    visibility: JSON.stringify(DEFAULT_VISIBILITY),
+  });
+  // Bereits vorhandene Bäume ohne Fläche, die innerhalb liegen, automatisch zuordnen
+  if (polygon.length >= 3) {
+    const loose = await db.getAllAsync<Row>(`SELECT id, lat, lng FROM trees WHERE meadow_id IS NULL AND lat IS NOT NULL AND ${NOT_DELETED}`);
+    for (const t of loose) {
+      if (pointInPolygon({ lat: t.lat, lng: t.lng }, polygon)) await update('trees', t.id, { meadow_id: f.id });
+    }
+  }
+  notifyChange();
+  return f.id;
+}
+
+export async function updateMeadow(id: string, patch: Partial<Omit<Meadow, 'id'>>) {
+  const data: Row = { ...patch };
+  if (patch.polygon) data.polygon = JSON.stringify(patch.polygon);
+  if (patch.visibility) data.visibility = JSON.stringify(patch.visibility);
+  await update('meadows', id, data);
+  notifyChange();
+}
+
+export async function deleteMeadow(id: string) {
+  const db = await getDb();
+  await softDelete('meadows', 'id = ?', [id]);
+  // Bäume bleiben erhalten, verlieren nur die Zuordnung
+  await db.runAsync(`UPDATE trees SET meadow_id = NULL, updated_at = ? WHERE meadow_id = ?`, [now(), id]);
+  notifyChange();
+}
+
+// ───────────────────────── Bäume ─────────────────────────
+
+function toTree(r: Row): Tree {
+  return { ...(r as Tree), visibility: r.visibility ? parseJson<PublicVisibility | null>(r.visibility, null) : null };
+}
+
+const STATUS_RANK_SQL = `CASE g.status WHEN 'unbestimmt' THEN 0 WHEN 'verdacht' THEN 1 ELSE 2 END`;
+const CUT_LIST = CUT_TYPES.map((t) => `'${t}'`).join(',');
+
+const SUMMARY_SQL = `
+  SELECT t.*, m.name AS meadow_name,
+    (SELECT group_concat(n, ', ') FROM (
+       SELECT COALESCE(v.name, g.working_name, 'Unbestimmte Sorte') AS n FROM grafts g
+       LEFT JOIN varieties v ON v.id = g.variety_id
+       WHERE g.tree_id = t.id AND g.deleted_at IS NULL ORDER BY g.is_main DESC, g.created_at)) AS varieties,
+    (SELECT MIN(${STATUS_RANK_SQL}) FROM grafts g WHERE g.tree_id = t.id AND g.deleted_at IS NULL) AS worst_rank,
+    (SELECT COUNT(*) FROM grafts g WHERE g.tree_id = t.id AND g.deleted_at IS NULL) AS graft_count,
+    (SELECT group_concat(v.ripening_month) FROM grafts g JOIN varieties v ON v.id = g.variety_id
+       WHERE g.tree_id = t.id AND g.deleted_at IS NULL AND v.ripening_month IS NOT NULL) AS ripening_months,
+    (SELECT MAX(date) FROM logs l WHERE l.tree_id = t.id AND l.deleted_at IS NULL AND l.type IN (${CUT_LIST})) AS last_cut,
+    (SELECT MAX(date) FROM logs l WHERE l.tree_id = t.id AND l.deleted_at IS NULL) AS last_log,
+    (SELECT COUNT(*) FROM photos p WHERE p.tree_id = t.id AND p.deleted_at IS NULL) AS photo_count
+  FROM trees t LEFT JOIN meadows m ON m.id = t.meadow_id AND m.deleted_at IS NULL
+  WHERE t.deleted_at IS NULL`;
+
+function toSummary(r: Row): TreeSummary {
+  return {
+    ...toTree(r),
+    meadow_name: r.meadow_name,
+    varieties: r.varieties,
+    worst_status: r.worst_rank == null ? null : STATUS_ORDER[r.worst_rank],
+    graft_count: r.graft_count,
+    ripening_months: r.ripening_months ? String(r.ripening_months).split(',').map(Number) : [],
+    last_cut: r.last_cut,
+    last_log: r.last_log,
+    photo_count: r.photo_count,
+  };
+}
+
+export async function listTreeSummaries(meadowId?: string): Promise<TreeSummary[]> {
+  const db = await getDb();
+  const rows = meadowId
+    ? await db.getAllAsync<Row>(`${SUMMARY_SQL} AND t.meadow_id = ? ORDER BY t.label COLLATE NOCASE, t.created_at`, [meadowId])
+    : await db.getAllAsync<Row>(`${SUMMARY_SQL} ORDER BY m.name COLLATE NOCASE, t.label COLLATE NOCASE, t.created_at`);
+  return rows.map(toSummary);
+}
+
+export async function getTreeSummary(id: string): Promise<TreeSummary | null> {
+  const db = await getDb();
+  const r = await db.getFirstAsync<Row>(`${SUMMARY_SQL} AND t.id = ?`, [id]);
+  return r ? toSummary(r) : null;
+}
+
+export async function getTree(id: string): Promise<Tree | null> {
+  const db = await getDb();
+  const r = await db.getFirstAsync<Row>(`SELECT * FROM trees WHERE id = ?`, [id]);
+  return r ? toTree(r) : null;
+}
+
+/** Ordnet einen Punkt der passenden Wiese zu (Punkt-in-Polygon). */
+export async function findMeadowAt(p: LatLng): Promise<string | null> {
+  const meadows = await listMeadows();
+  return meadows.find((m) => m.polygon.length >= 3 && pointInPolygon(p, m.polygon))?.id ?? null;
+}
+
+export type NewTree = Partial<Omit<Tree, 'id' | 'short_id' | 'created_at' | 'updated_at' | 'deleted_at'>>;
+
+export async function createTree(data: NewTree): Promise<string> {
+  const db = await getDb();
+  const f = newSyncFields();
+  let meadowId = data.meadow_id ?? null;
+  if (!meadowId && data.lat != null && data.lng != null) meadowId = await findMeadowAt({ lat: data.lat, lng: data.lng });
+
+  let label = data.label ?? null;
+  if (!label) {
+    // Fortlaufende Nummer pro Wiese vorschlagen
+    const r = await db.getFirstAsync<{ c: number }>(
+      `SELECT COUNT(*) AS c FROM trees WHERE ${meadowId ? 'meadow_id = ?' : 'meadow_id IS NULL'}`,
+      meadowId ? [meadowId] : [],
+    );
+    label = String((r?.c ?? 0) + 1);
+  }
+
+  let sid = shortId();
+  while (await db.getFirstAsync(`SELECT 1 FROM trees WHERE short_id = ?`, [sid])) sid = shortId();
+
+  await insert('trees', {
+    ...f,
+    short_id: sid,
+    meadow_id: meadowId,
+    label,
+    lat: data.lat ?? null,
+    lng: data.lng ?? null,
+    position_source: data.position_source ?? null,
+    gps_accuracy: data.gps_accuracy ?? null,
+    planting_year: data.planting_year ?? null,
+    stem_form: data.stem_form ?? 'hochstamm',
+    rootstock: data.rootstock ?? null,
+    notes: data.notes ?? null,
+    sponsorship: data.sponsorship ?? null,
+    visibility: data.visibility ? JSON.stringify(data.visibility) : null,
+  });
+  notifyChange();
+  return f.id;
+}
+
+export async function updateTree(id: string, patch: NewTree) {
+  const data: Row = { ...patch };
+  if ('visibility' in patch) data.visibility = patch.visibility ? JSON.stringify(patch.visibility) : null;
+  await update('trees', id, data);
+  notifyChange();
+}
+
+export async function deleteTree(id: string) {
+  await softDelete('trees', 'id = ?', [id]);
+  await softDelete('grafts', 'tree_id = ?', [id]);
+  await softDelete('logs', 'tree_id = ?', [id]);
+  await softDelete('photos', 'tree_id = ?', [id]);
+  notifyChange();
+}
+
+// ───────────────────────── Sorten ─────────────────────────
+
+export async function listVarieties(): Promise<Variety[]> {
+  const db = await getDb();
+  return db.getAllAsync<Variety>(`SELECT * FROM varieties WHERE ${NOT_DELETED} ORDER BY name COLLATE NOCASE`);
+}
+
+export async function getVariety(id: string): Promise<Variety | null> {
+  const db = await getDb();
+  return db.getFirstAsync<Variety>(`SELECT * FROM varieties WHERE id = ?`, [id]);
+}
+
+export async function createVariety(data: Partial<Variety> & { name: string }): Promise<string> {
+  const f = newSyncFields();
+  await insert('varieties', {
+    ...f,
+    name: data.name.trim(),
+    synonyms: data.synonyms ?? null,
+    ripening_month: data.ripening_month ?? null,
+    eating_ripeness: data.eating_ripeness ?? null,
+    taste: data.taste ?? null,
+    usage: data.usage ?? null,
+    is_custom: 1,
+  });
+  notifyChange();
+  return f.id;
+}
+
+export async function updateVariety(id: string, patch: Partial<Variety>) {
+  await update('varieties', id, patch);
+  notifyChange();
+}
+
+// ───────────────────────── Sorten am Baum (Veredelungen) ─────────────────────────
+
+const GRAFT_SQL = `
+  SELECT g.*, v.name AS variety_name, v.ripening_month, v.taste
+  FROM grafts g LEFT JOIN varieties v ON v.id = g.variety_id
+  WHERE g.deleted_at IS NULL`;
+
+export async function listGrafts(treeId: string): Promise<GraftWithVariety[]> {
+  const db = await getDb();
+  return db.getAllAsync<GraftWithVariety>(`${GRAFT_SQL} AND g.tree_id = ? ORDER BY g.is_main DESC, g.created_at`, [treeId]);
+}
+
+export async function getGraft(id: string): Promise<GraftWithVariety | null> {
+  const db = await getDb();
+  return db.getFirstAsync<GraftWithVariety>(`${GRAFT_SQL} AND g.id = ?`, [id]);
+}
+
+export type NewGraft = Partial<Omit<Graft, 'id' | 'created_at' | 'updated_at' | 'deleted_at'>> & { tree_id: string };
+
+export async function createGraft(data: NewGraft): Promise<string> {
+  const db = await getDb();
+  const existing = await db.getFirstAsync<{ c: number }>(`SELECT COUNT(*) AS c FROM grafts WHERE tree_id = ? AND ${NOT_DELETED}`, [data.tree_id]);
+  const f = newSyncFields();
+  await insert('grafts', {
+    ...f,
+    tree_id: data.tree_id,
+    variety_id: data.variety_id ?? null,
+    working_name: data.working_name ?? null,
+    graft_year: data.graft_year ?? null,
+    crown_section: data.crown_section ?? null,
+    status: data.status ?? 'unbestimmt',
+    determined_at: data.determined_at ?? null,
+    determined_by: data.determined_by ?? null,
+    determination_notes: data.determination_notes ?? null,
+    is_main: data.is_main ?? (existing?.c ? 0 : 1),
+  });
+  notifyChange();
+  return f.id;
+}
+
+export async function updateGraft(id: string, patch: Partial<Graft>) {
+  await update('grafts', id, patch);
+  notifyChange();
+}
+
+export async function deleteGraft(id: string) {
+  await softDelete('grafts', 'id = ?', [id]);
+  notifyChange();
+}
+
+// ───────────────────────── Pflege- & Ertragslogs ─────────────────────────
+
+export type NewLog = {
+  tree_id: string;
+  type: LogType;
+  date: string;
+  graft_id?: string | null;
+  bonitur?: number | null;
+  kg?: number | null;
+  duration_min?: number | null;
+  notes?: string | null;
+  author?: string | null;
+};
+
+export async function addLog(data: NewLog): Promise<string> {
+  const f = newSyncFields();
+  await insert('logs', {
+    ...f,
+    tree_id: data.tree_id,
+    graft_id: data.graft_id ?? null,
+    type: data.type,
+    date: data.date,
+    bonitur: data.bonitur ?? null,
+    kg: data.kg ?? null,
+    duration_min: data.duration_min ?? null,
+    notes: data.notes ?? null,
+    author: data.author ?? null,
+  });
+  notifyChange();
+  return f.id;
+}
+
+/** Sammel-Einsatz: gleiche Maßnahme für viele Bäume auf einmal. */
+export async function addLogsBatch(treeIds: string[], data: Omit<NewLog, 'tree_id'>): Promise<string[]> {
+  const db = await getDb();
+  const ids: string[] = [];
+  await db.withTransactionAsync(async () => {
+    for (const treeId of treeIds) {
+      const f = newSyncFields();
+      ids.push(f.id);
+      await insert('logs', {
+        ...f,
+        tree_id: treeId,
+        graft_id: null,
+        type: data.type,
+        date: data.date,
+        bonitur: data.bonitur ?? null,
+        kg: data.kg ?? null,
+        duration_min: data.duration_min ?? null,
+        notes: data.notes ?? null,
+        author: data.author ?? null,
+      });
+    }
+  });
+  notifyChange();
+  return ids;
+}
+
+export async function updateLog(id: string, patch: Partial<CareLog>) {
+  await update('logs', id, patch);
+  notifyChange();
+}
+
+export async function deleteLogs(ids: string[]) {
+  for (const id of ids) await softDelete('logs', 'id = ?', [id]);
+  notifyChange();
+}
+
+export async function listLogs(treeId: string): Promise<CareLog[]> {
+  const db = await getDb();
+  return db.getAllAsync<CareLog>(`SELECT * FROM logs WHERE tree_id = ? AND ${NOT_DELETED} ORDER BY date DESC, created_at DESC`, [treeId]);
+}
+
+export type YieldYear = { year: number; bonitur: number | null; kg: number | null };
+
+/** Ertrag je Jahr: höchste Bonitur (Behang) und Summe kg – macht Alternanz sichtbar. */
+export async function yieldHistory(treeId: string): Promise<YieldYear[]> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<Row>(
+    `SELECT CAST(substr(date, 1, 4) AS INTEGER) AS year, MAX(bonitur) AS bonitur, SUM(kg) AS kg
+     FROM logs WHERE tree_id = ? AND type = 'ertrag' AND ${NOT_DELETED}
+     GROUP BY year ORDER BY year`,
+    [treeId],
+  );
+  return rows.map((r) => ({ year: r.year, bonitur: r.bonitur, kg: r.kg }));
+}
+
+// ───────────────────────── Fotos ─────────────────────────
+
+export type NewPhoto = {
+  tree_id: string;
+  uri: string;
+  kind: PhotoKind;
+  graft_id?: string | null;
+  log_id?: string | null;
+  caption?: string | null;
+  taken_at?: string;
+  upload_status?: Photo['upload_status'];
+};
+
+export async function addPhoto(data: NewPhoto): Promise<string> {
+  const f = newSyncFields();
+  await insert('photos', {
+    ...f,
+    tree_id: data.tree_id,
+    graft_id: data.graft_id ?? null,
+    log_id: data.log_id ?? null,
+    kind: data.kind,
+    uri: data.uri,
+    taken_at: data.taken_at ?? f.created_at,
+    caption: data.caption ?? null,
+    upload_status: data.upload_status ?? 'pending',
+  });
+  notifyChange();
+  return f.id;
+}
+
+export async function listPhotos(treeId: string, opts: { graftId?: string } = {}): Promise<Photo[]> {
+  const db = await getDb();
+  if (opts.graftId) {
+    return db.getAllAsync<Photo>(`SELECT * FROM photos WHERE graft_id = ? AND ${NOT_DELETED} ORDER BY taken_at DESC`, [opts.graftId]);
+  }
+  return db.getAllAsync<Photo>(`SELECT * FROM photos WHERE tree_id = ? AND ${NOT_DELETED} ORDER BY taken_at DESC`, [treeId]);
+}
+
+export async function updatePhoto(id: string, patch: Partial<Photo>) {
+  await update('photos', id, patch);
+  notifyChange();
+}
+
+export async function deletePhoto(id: string) {
+  await softDelete('photos', 'id = ?', [id]);
+  notifyChange();
+}
+
+export async function listPendingUploads(): Promise<Photo[]> {
+  const db = await getDb();
+  return db.getAllAsync<Photo>(`SELECT * FROM photos WHERE upload_status = 'pending' AND ${NOT_DELETED} ORDER BY taken_at`);
+}
+
+// ───────────────────────── Auswertung / Export ─────────────────────────
+
+export async function getStats() {
+  const db = await getDb();
+  const r = await db.getFirstAsync<Row>(`
+    SELECT
+      (SELECT COUNT(*) FROM trees WHERE ${NOT_DELETED}) AS trees,
+      (SELECT COUNT(*) FROM meadows WHERE ${NOT_DELETED}) AS meadows,
+      (SELECT COUNT(*) FROM grafts WHERE ${NOT_DELETED} AND status = 'unbestimmt') AS unknown,
+      (SELECT COUNT(*) FROM grafts WHERE ${NOT_DELETED} AND status = 'verdacht') AS suspected,
+      (SELECT COUNT(*) FROM photos WHERE ${NOT_DELETED} AND upload_status = 'pending') AS pendingPhotos
+  `);
+  return r as { trees: number; meadows: number; unknown: number; suspected: number; pendingPhotos: number };
+}

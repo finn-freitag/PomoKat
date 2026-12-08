@@ -1,0 +1,9 @@
+# Lokale Werkzeug-Konfiguration
+.claude/
+
+# Signaturschlüssel & Passwörter – NIEMALS committen
+.secrets/
+*.jks
+*.keystore
+
+.DS_Store

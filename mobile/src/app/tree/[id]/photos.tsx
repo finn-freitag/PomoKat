@@ -1,0 +1,206 @@
+import { Image } from 'expo-image';
+import { Stack, useLocalSearchParams } from 'expo-router';
+import { useMemo, useState } from 'react';
+import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { PhotoThumb } from '@/components/domain';
+import { useToast } from '@/components/Toast';
+import { Button, ChoiceGroup, EmptyState, Icon, Input, Row, Screen, T } from '@/components/ui';
+import { deletePhoto, getTree, listPhotos, updatePhoto } from '@/db/repo';
+import { PHOTO_KINDS, photoKindLabel } from '@/domain/constants';
+import type { Photo, PhotoKind } from '@/domain/types';
+import { formatDate, MONTHS } from '@/lib/date';
+import { useData } from '@/lib/store';
+import { askPhotoSource, capturePhoto, deletePhotoFile } from '@/services/photos';
+import { colors, font, radius, space } from '@/theme';
+
+/** Foto-Zeitstrahl pro Baum mit Vorher/Nachher-Vergleich. */
+export default function PhotosScreen() {
+  const { id, open } = useLocalSearchParams<{ id: string; open?: string }>();
+  const toast = useToast();
+  const { data: tree } = useData(() => getTree(id), [id]);
+  const { data: photos = [] } = useData(() => listPhotos(id), [id]);
+  const [kindFilter, setKindFilter] = useState<PhotoKind | null>(null);
+  const [viewerId, setViewerId] = useState<string | null>(open ?? null);
+  const viewer = photos.find((p) => p.id === viewerId) ?? null;
+  const setViewer = (p: Photo | null) => setViewerId(p?.id ?? null);
+  const [compare, setCompare] = useState<string[] | null>(null); // Auswahlmodus
+  const [compareShow, setCompareShow] = useState<[Photo, Photo] | null>(null);
+
+  const shown = kindFilter ? photos.filter((p) => p.kind === kindFilter) : photos;
+
+  // Gruppierung nach Saison (Jahr + Monat)
+  const groups = useMemo(() => {
+    const m = new Map<string, Photo[]>();
+    for (const p of shown) {
+      const key = p.taken_at.slice(0, 7);
+      m.set(key, [...(m.get(key) ?? []), p]);
+    }
+    return [...m.entries()];
+  }, [shown]);
+
+  // Schnellvergleich: letztes „Nachher“ ↔ neuestes Foto
+  const lastAfter = photos.find((p) => p.kind === 'nachher');
+  const newest = photos[0];
+  const quickPair: [Photo, Photo] | null = lastAfter && newest && lastAfter.id !== newest.id ? [lastAfter, newest] : null;
+
+  function toggleCompare(p: Photo) {
+    if (!compare) return;
+    const next = compare.includes(p.id) ? compare.filter((x) => x !== p.id) : [...compare, p.id].slice(-2);
+    setCompare(next);
+    if (next.length === 2) {
+      const pair = next.map((pid) => photos.find((x) => x.id === pid)!).sort((a, b) => a.taken_at.localeCompare(b.taken_at)) as [Photo, Photo];
+      setCompareShow(pair);
+      setCompare(null);
+    }
+  }
+
+  return (
+    <Screen
+      footer={
+        <Row gap={space.sm}>
+          <Button title={compare ? 'Abbrechen' : 'Vergleichen'} icon="compare" variant="secondary" onPress={() => setCompare(compare ? null : [])} style={{ flex: 1 }} disabled={photos.length < 2} />
+          <Button
+            title="Foto"
+            icon="camera"
+            onPress={() =>
+              askPhotoSource(async (src) => {
+                const pid = await capturePhoto(src, { tree_id: id, kind: kindFilter ?? 'allgemein' });
+                if (pid) toast({ message: 'Foto gespeichert' });
+              })
+            }
+            style={{ flex: 1 }}
+          />
+        </Row>
+      }>
+      <Stack.Screen options={{ title: `Fotos · Baum ${tree?.label ?? ''}` }} />
+
+      {compare ? (
+        <View style={styles.banner}>
+          <T bold style={{ color: '#fff' }}>
+            Zwei Fotos zum Vergleichen antippen ({compare.length}/2)
+          </T>
+        </View>
+      ) : quickPair ? (
+        <Button title="Letztes „Nach Schnitt“ mit aktuellem Foto vergleichen" icon="compare-horizontal" variant="secondary" onPress={() => setCompareShow(quickPair)} />
+      ) : null}
+
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
+        <ChoiceGroup options={PHOTO_KINDS.map((k) => ({ value: k.value, label: k.label, icon: k.icon }))} value={kindFilter} onChange={setKindFilter} allowDeselect />
+      </ScrollView>
+
+      {!shown.length ? <EmptyState icon="image-off-outline" title="Keine Fotos" text="Mit „Foto“ unten ein Bild aufnehmen." /> : null}
+
+      {groups.map(([key, list]) => (
+        <View key={key} style={{ gap: space.sm }}>
+          <View style={styles.timelineHead}>
+            <View style={styles.timelineDot} />
+            <T bold size={font.title}>
+              {MONTHS[Number(key.slice(5, 7)) - 1]} {key.slice(0, 4)}
+            </T>
+          </View>
+          <View style={styles.grid}>
+            {list.map((p) => (
+              <View key={p.id} style={compare?.includes(p.id) ? styles.selected : undefined}>
+                <PhotoThumb photo={p} size={150} label={`${photoKindLabel(p.kind)} · ${formatDate(p.taken_at)}`} onPress={() => (compare ? toggleCompare(p) : setViewer(p))} />
+              </View>
+            ))}
+          </View>
+        </View>
+      ))}
+
+      <PhotoViewer
+        key={viewer?.id ?? 'none'}
+        photo={viewer}
+        onClose={() => setViewer(null)}
+        onDelete={(p) =>
+          Alert.alert('Foto löschen?', undefined, [
+            { text: 'Abbrechen', style: 'cancel' },
+            {
+              text: 'Löschen',
+              style: 'destructive',
+              onPress: async () => {
+                await deletePhoto(p.id);
+                deletePhotoFile(p.uri);
+                setViewer(null);
+              },
+            },
+          ])
+        }
+      />
+      <CompareViewer pair={compareShow} onClose={() => setCompareShow(null)} />
+    </Screen>
+  );
+}
+
+function PhotoViewer({ photo, onClose, onDelete }: { photo: Photo | null; onClose: () => void; onDelete: (p: Photo) => void }) {
+  const insets = useSafeAreaInsets();
+  const [caption, setCaption] = useState(photo?.caption ?? '');
+  const [kind, setKind] = useState<PhotoKind>(photo?.kind ?? 'allgemein');
+  if (!photo) return null;
+  const save = async () => {
+    await updatePhoto(photo.id, { caption: caption.trim() || null, kind });
+    onClose();
+  };
+  return (
+    <Modal visible animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+      <View style={[styles.viewer, { paddingTop: insets.top }]}>
+        <Row style={{ justifyContent: 'space-between', padding: space.sm }}>
+          <Text style={styles.viewerTitle}>{formatDate(photo.taken_at)}</Text>
+          <Pressable onPress={onClose} style={styles.viewerClose} accessibilityLabel="Schließen">
+            <Icon name="close" size={34} color="#fff" />
+          </Pressable>
+        </Row>
+        <Image source={{ uri: photo.uri }} style={{ flex: 1 }} contentFit="contain" />
+        <ScrollView style={{ maxHeight: 300 }} contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: insets.bottom + space.lg }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            <ChoiceGroup options={PHOTO_KINDS.map((k) => ({ value: k.value, label: k.label }))} value={kind} onChange={(v) => v && setKind(v)} />
+          </ScrollView>
+          <Input value={caption} onChangeText={setCaption} placeholder="Beschreibung (optional)" />
+          <Row gap={space.sm}>
+            <Button title="Löschen" icon="delete-outline" variant="danger" onPress={() => onDelete(photo)} style={{ flex: 1 }} />
+            <Button title="Speichern" icon="check" onPress={save} style={{ flex: 1.5 }} />
+          </Row>
+        </ScrollView>
+      </View>
+    </Modal>
+  );
+}
+
+function CompareViewer({ pair, onClose }: { pair: [Photo, Photo] | null; onClose: () => void }) {
+  const insets = useSafeAreaInsets();
+  if (!pair) return null;
+  return (
+    <Modal visible animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+      <View style={[styles.viewer, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+        <Row style={{ justifyContent: 'space-between', padding: space.sm }}>
+          <Text style={styles.viewerTitle}>Vergleich</Text>
+          <Pressable onPress={onClose} style={styles.viewerClose} accessibilityLabel="Schließen">
+            <Icon name="close" size={34} color="#fff" />
+          </Pressable>
+        </Row>
+        {pair.map((p) => (
+          <View key={p.id} style={{ flex: 1, padding: space.xs }}>
+            <Image source={{ uri: p.uri }} style={{ flex: 1, borderRadius: radius.sm }} contentFit="contain" />
+            <Text style={styles.compareLabel}>
+              {photoKindLabel(p.kind)} · {formatDate(p.taken_at)}
+            </Text>
+          </View>
+        ))}
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  banner: { backgroundColor: colors.info, borderRadius: radius.md, padding: space.md },
+  timelineHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  timelineDot: { width: 14, height: 14, borderRadius: 7, backgroundColor: colors.primary },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, paddingLeft: 22, borderLeftWidth: 3, borderLeftColor: colors.primarySoft, marginLeft: 5 },
+  selected: { borderWidth: 4, borderColor: colors.accent, borderRadius: radius.sm },
+  viewer: { flex: 1, backgroundColor: '#000' },
+  viewerTitle: { color: '#fff', fontSize: font.title, fontWeight: '700', paddingLeft: space.sm },
+  viewerClose: { width: 60, height: 60, alignItems: 'center', justifyContent: 'center' },
+  compareLabel: { color: '#fff', fontSize: font.label, fontWeight: '700', textAlign: 'center', paddingVertical: 4 },
+});

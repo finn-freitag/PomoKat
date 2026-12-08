@@ -1,0 +1,107 @@
+# Baut die Android-App und veröffentlicht sie als GitHub-Release,
+# sobald neue Commits auf den Branch "release" kommen.
+#
+# Benötigte Repository-Secrets für eine dauerhaft gleiche Signatur
+# (Voraussetzung dafür, dass Updates über eine bestehende Installation gehen):
+#   ANDROID_KEYSTORE_BASE64   – Keystore (.jks), base64-kodiert
+#   ANDROID_KEYSTORE_PASSWORD – Passwort des Keystores
+#   ANDROID_KEY_ALIAS         – Alias des Schlüssels
+#   ANDROID_KEY_PASSWORD      – Passwort des Schlüssels
+# Fehlen sie, wird mit dem (wechselnden) Debug-Schlüssel signiert.
+
+name: Android Release
+
+on:
+  push:
+    branches: [release]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: mobile
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Abhängigkeiten installieren
+        run: npm ci
+
+      - name: Version bestimmen
+        id: version
+        run: |
+          VERSION=$(node -p "require('./app.json').expo.version")
+          CODE=${{ github.run_number }}
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION-build.$CODE" >> "$GITHUB_OUTPUT"
+          # Fortlaufender versionCode, damit Android Updates akzeptiert
+          node -e "const fs=require('fs');const c=require('./app.json');c.expo.android.versionCode=$CODE;fs.writeFileSync('app.json',JSON.stringify(c,null,2))"
+
+      - name: Native Android-Projekt erzeugen (Expo Prebuild)
+        run: npx expo prebuild --platform android --no-install --clean
+
+      - name: Release-APK bauen
+        working-directory: mobile/android
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64
+
+      - name: APK signieren
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          APK_IN=android/app/build/outputs/apk/release/app-release.apk
+          APK_OUT="$RUNNER_TEMP/PomoKat-${{ steps.version.outputs.tag }}.apk"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+            "$BT/apksigner" sign \
+              --ks "$RUNNER_TEMP/release.jks" --ks-pass env:KEYSTORE_PASSWORD \
+              --ks-key-alias "$KEY_ALIAS" --key-pass env:KEY_PASSWORD \
+              --out "$APK_OUT" "$APK_IN"
+            "$BT/apksigner" verify --print-certs "$APK_OUT" | head -3
+            rm -f "$RUNNER_TEMP/release.jks"
+          else
+            echo "::warning::Keine Signatur-Secrets gesetzt – APK ist mit dem Debug-Schlüssel signiert."
+            cp "$APK_IN" "$APK_OUT"
+          fi
+          echo "APK_PATH=$APK_OUT" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PomoKat-${{ steps.version.outputs.tag }}
+          path: ${{ env.APK_PATH }}
+
+      - name: GitHub-Release erstellen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ steps.version.outputs.tag }}" "$APK_PATH" \
+            --target "${{ github.sha }}" \
+            --title "PomoKat ${{ steps.version.outputs.version }} (Build ${{ steps.version.outputs.code }})" \
+            --generate-notes

@@ -1,0 +1,337 @@
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Platform, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { StatusBadge } from '@/components/domain';
+import { Button, FabButton, Icon, Row, T } from '@/components/ui';
+import { createMeadow, createTree, getSettings, listMeadows, listTreeSummaries, setSetting, updateMeadow, updateTree } from '@/db/repo';
+import { distance, polygonArea, formatArea, type LatLng } from '@/lib/geo';
+import { relativeFromNow } from '@/lib/date';
+import { useData } from '@/lib/store';
+import { MapView } from '@/map/MapView';
+import { resolveTileSource } from '@/map/tileSources';
+import type { MapHandle, MapMode, MapViewState } from '@/map/types';
+import { averagedFix, useLivePosition, type Fix } from '@/services/location';
+import { colors, font, radius, space } from '@/theme';
+
+const GPS_AVG_MS = 8000;
+
+export default function MapScreen() {
+  const insets = useSafeAreaInsets();
+  const focused = useIsFocused();
+  const params = useLocalSearchParams<{ focusTree?: string; focusMeadow?: string; editMeadow?: string; placeTree?: string; draw?: string; t?: string }>();
+  const mapRef = useRef<MapHandle>(null);
+
+  const { data: settings } = useData(getSettings);
+  const { data: trees = [], loading: treesLoading } = useData(() => listTreeSummaries());
+  const treesLoaded = !treesLoading;
+  const { data: meadows = [], loading: meadowsLoading } = useData(listMeadows);
+  const meadowsLoaded = !meadowsLoading;
+
+  const [mode, setMode] = useState<MapMode>('view');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [draft, setDraft] = useState<LatLng[]>([]);
+  const [drawStart, setDrawStart] = useState<LatLng[]>([]);
+  const [editMeadowId, setEditMeadowId] = useState<string | null>(null);
+  const [placeTreeId, setPlaceTreeId] = useState<string | null>(null);
+  const [view, setView] = useState<MapViewState | null>(null);
+  const [gps, setGps] = useState<{ running: boolean; samples: number; last?: Fix; result?: Fix } | null>(null);
+  const gpsCancel = useRef(false);
+
+  const user = useLivePosition(focused && Platform.OS !== 'web');
+
+  const source = useMemo(() => resolveTileSource(settings?.tileSource ?? 'esri', settings?.customTileUrl ?? ''), [settings?.tileSource, settings?.customTileUrl]);
+
+  const initialView = useMemo(() => {
+    if (!settings?.lastMapView) return null;
+    try {
+      return JSON.parse(settings.lastMapView) as { lat: number; lng: number; zoom: number };
+    } catch {
+      return null;
+    }
+  }, [settings?.lastMapView !== undefined]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const mapTrees = useMemo(
+    () => trees.filter((t) => t.lat != null && t.lng != null && t.id !== placeTreeId).map((t) => ({ id: t.id, lat: t.lat!, lng: t.lng!, label: t.label, status: t.worst_status, selected: t.id === selectedId })),
+    [trees, selectedId, placeTreeId],
+  );
+  const mapMeadows = useMemo(
+    () => meadows.filter((m) => m.id !== editMeadowId || mode !== 'draw').map((m) => ({ id: m.id, name: m.name, color: m.color, polygon: m.polygon })),
+    [meadows, editMeadowId, mode],
+  );
+  const initialFit = useMemo(() => [...meadows.flatMap((m) => m.polygon), ...mapTrees.map((t) => ({ lat: t.lat, lng: t.lng }))], [meadows.length > 0, mapTrees.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const selected = trees.find((t) => t.id === selectedId) ?? null;
+
+  // ── Deep-Links aus anderen Bildschirmen ──
+  // Reagiert auf Navigation (externes Ereignis), daher setState im Effect gewollt.
+  const handledLink = useRef<string | null>(null);
+  const dataLoaded = treesLoaded && meadowsLoaded;
+  useEffect(() => {
+    if (!params.t || !dataLoaded || handledLink.current === params.t) return;
+    handledLink.current = params.t;
+    /* eslint-disable react-hooks/set-state-in-effect */
+    if (params.focusTree) {
+      const t = trees.find((x) => x.id === params.focusTree);
+      if (t?.lat != null) {
+        setSelectedId(t.id);
+        mapRef.current?.flyTo({ lat: t.lat, lng: t.lng! }, 19);
+      }
+    } else if (params.focusMeadow) {
+      const m = meadows.find((x) => x.id === params.focusMeadow);
+      if (m?.polygon.length) mapRef.current?.fit(m.polygon);
+    } else if (params.editMeadow) {
+      const m = meadows.find((x) => x.id === params.editMeadow);
+      if (m) {
+        setEditMeadowId(m.id);
+        setDrawStart(m.polygon);
+        setDraft(m.polygon);
+        setMode('draw');
+        if (m.polygon.length) mapRef.current?.fit(m.polygon);
+      }
+    } else if (params.placeTree) {
+      const t = trees.find((x) => x.id === params.placeTree);
+      setPlaceTreeId(params.placeTree);
+      setMode('place');
+      if (t?.lat != null) mapRef.current?.flyTo({ lat: t.lat, lng: t.lng! }, 19);
+    } else if (params.draw) {
+      startDraw();
+    }
+    /* eslint-enable react-hooks/set-state-in-effect */
+    // nur auf neuen Deep-Link reagieren
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.t, dataLoaded]);
+
+  // Letzte Kartenansicht merken (leise, ohne Neuladen)
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onView = (v: MapViewState) => {
+    setView(v);
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => setSetting('lastMapView', JSON.stringify({ lat: v.lat, lng: v.lng, zoom: v.zoom, bounds: v.bounds }), true), 800);
+  };
+
+  function resetMode() {
+    gpsCancel.current = true;
+    setMode('view');
+    setDraft([]);
+    setDrawStart([]);
+    setEditMeadowId(null);
+    setPlaceTreeId(null);
+    setGps(null);
+  }
+
+  function startDraw() {
+    setSelectedId(null);
+    setEditMeadowId(null);
+    setDrawStart([]);
+    setDraft([]);
+    setMode('draw');
+  }
+
+  function startPlace() {
+    setSelectedId(null);
+    setPlaceTreeId(null);
+    setGps(null);
+    setMode('place');
+    if (user) mapRef.current?.flyTo({ lat: user.lat, lng: user.lng }, 19);
+  }
+
+  async function runGpsAveraging() {
+    gpsCancel.current = false;
+    setGps({ running: true, samples: 0 });
+    const result = await averagedFix(GPS_AVG_MS, (f, n) => setGps({ running: true, samples: n, last: f }), () => gpsCancel.current);
+    if (gpsCancel.current) return;
+    if (!result) {
+      setGps(null);
+      Alert.alert('GPS', 'Keine Position empfangen. Bitte Standortfreigabe prüfen oder den Baum manuell auf dem Luftbild setzen.');
+      return;
+    }
+    setGps({ running: false, samples: 0, result });
+    mapRef.current?.flyTo({ lat: result.lat, lng: result.lng }, 20);
+  }
+
+  async function confirmPlace() {
+    if (!view) return;
+    const center = { lat: view.lat, lng: view.lng };
+    // Wurde das Fadenkreuz nach der GPS-Mittelung nicht verschoben, gilt die Position als GPS-Messung
+    const fromGps = gps?.result && distance(center, gps.result) < 0.6;
+    const pos = {
+      lat: center.lat,
+      lng: center.lng,
+      position_source: fromGps ? ('gps' as const) : ('manual' as const),
+      gps_accuracy: fromGps ? Math.round(gps!.result!.accuracy * 10) / 10 : null,
+    };
+    if (placeTreeId) {
+      await updateTree(placeTreeId, pos);
+      const id = placeTreeId;
+      resetMode();
+      router.navigate(`/tree/${id}`);
+      return;
+    }
+    const id = await createTree(pos);
+    resetMode();
+    router.push(`/tree/${id}?isNew=1`);
+  }
+
+  async function finishDraw() {
+    if (draft.length < 3) return;
+    if (editMeadowId) {
+      await updateMeadow(editMeadowId, { polygon: draft });
+      const id = editMeadowId;
+      resetMode();
+      router.navigate(`/meadow/${id}`);
+      return;
+    }
+    const id = await createMeadow(draft);
+    resetMode();
+    router.push(`/meadow/${id}/edit?isNew=1`);
+  }
+
+  function onLongPress(p: LatLng) {
+    Alert.alert('Neuer Baum', 'An dieser Stelle einen Baum anlegen?', [
+      { text: 'Abbrechen', style: 'cancel' },
+      {
+        text: 'Anlegen',
+        onPress: async () => {
+          const id = await createTree({ lat: p.lat, lng: p.lng, position_source: 'manual' });
+          router.push(`/tree/${id}?isNew=1`);
+        },
+      },
+    ]);
+  }
+
+  const locate = () => {
+    if (user) mapRef.current?.flyTo({ lat: user.lat, lng: user.lng }, Math.max(view?.zoom ?? 18, 18));
+    else if (Platform.OS === 'web') Alert.alert('Standort', 'Im Browser ist die Standortanzeige deaktiviert.');
+  };
+
+  return (
+    <View style={{ flex: 1, backgroundColor: '#2a2a2a' }}>
+      {settings ? (
+        <MapView
+          ref={mapRef}
+          source={source}
+          meadows={mapMeadows}
+          trees={mapTrees}
+          mode={mode}
+          drawStart={drawStart}
+          user={user}
+          initialView={initialView}
+          initialFit={initialFit}
+          onTreeTap={(id) => setSelectedId((s) => (s === id ? null : id))}
+          onMeadowTap={(id) => router.push(`/meadow/${id}`)}
+          onDraw={setDraft}
+          onView={onView}
+          onLongPress={onLongPress}
+        />
+      ) : null}
+
+      {/* Kopfzeile mit Hinweis je Modus */}
+      <View style={[styles.topBar, { paddingTop: insets.top + space.sm }]} pointerEvents="box-none">
+        {mode === 'view' ? (
+          <View style={styles.pill}>
+            <Icon name="tree" size={22} color={colors.primary} />
+            <Text style={styles.pillText}>
+              {trees.length} Bäume · {meadows.length} Flächen
+            </Text>
+          </View>
+        ) : (
+          <View style={[styles.hintBox]}>
+            <Text style={styles.hintTitle}>{mode === 'place' ? (placeTreeId ? 'Baumposition korrigieren' : 'Baum setzen') : editMeadowId ? 'Umriss bearbeiten' : 'Fläche zeichnen'}</Text>
+            <Text style={styles.hintText}>
+              {mode === 'place'
+                ? 'Karte verschieben, bis das Fadenkreuz auf dem Stamm liegt – oder GPS mitteln.'
+                : `Ecken antippen oder „Punkt setzen“ am Fadenkreuz. Ecken lassen sich verschieben. ${draft.length} Punkte${draft.length >= 3 ? ' · ' + formatArea(polygonArea(draft)) : ''}`}
+            </Text>
+          </View>
+        )}
+      </View>
+
+      {/* Schwebende Kartenknöpfe */}
+      <View style={[styles.fabs, { top: insets.top + (mode === 'view' ? 76 : 130) }]}>
+        <FabButton icon="crosshairs-gps" label="Zu meinem Standort" onPress={locate} />
+        <FabButton icon="plus" label="Hineinzoomen" onPress={() => mapRef.current?.zoom(1)} />
+        <FabButton icon="minus" label="Herauszoomen" onPress={() => mapRef.current?.zoom(-1)} />
+      </View>
+
+      {/* Untere Leiste */}
+      <View style={[styles.bottom]} pointerEvents="box-none">
+        {mode === 'view' && selected ? (
+          <View style={styles.panel}>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <View style={{ flex: 1 }}>
+                <T bold size={font.title} numberOfLines={1}>
+                  {selected.varieties || 'Sorte noch nicht erfasst'}
+                </T>
+                <T muted numberOfLines={1}>
+                  Baum {selected.label ?? ''} · {selected.meadow_name ?? 'ohne Fläche'}
+                </T>
+              </View>
+              <StatusBadge status={selected.worst_status} />
+            </Row>
+            <T muted size={font.small}>
+              Letzter Schnitt: {relativeFromNow(selected.last_cut)}
+            </T>
+            <Row gap={space.sm}>
+              <Button title="Schließen" variant="secondary" compact onPress={() => setSelectedId(null)} style={{ flex: 1.2 }} />
+              <Button title="Baum öffnen" icon="arrow-right" onPress={() => router.push(`/tree/${selected.id}`)} style={{ flex: 1.8 }} />
+            </Row>
+          </View>
+        ) : null}
+
+        {mode === 'view' && !selected ? (
+          <Row gap={space.sm} style={styles.panelFlat}>
+            <Button title="Fläche" icon="vector-polygon" variant="secondary" onPress={startDraw} style={{ flex: 1 }} big />
+            <Button title="Baum setzen" icon="map-marker-plus" onPress={startPlace} style={{ flex: 1.6 }} big />
+          </Row>
+        ) : null}
+
+        {mode === 'place' ? (
+          <View style={styles.panel}>
+            {gps ? (
+              <T bold style={{ textAlign: 'center' }}>
+                {gps.running
+                  ? `GPS wird gemittelt … ${gps.samples} Messungen${gps.last ? ` (±${Math.round(gps.last.accuracy)} m)` : ''}`
+                  : `GPS-Mittel: ±${gps.result!.accuracy.toFixed(1)} m – bei Bedarf Fadenkreuz auf dem Luftbild nachjustieren.`}
+              </T>
+            ) : null}
+            {Platform.OS !== 'web' ? (
+              <Button title={gps?.running ? 'Messung läuft …' : 'GPS mitteln (8 s)'} icon="satellite-variant" variant="secondary" loading={gps?.running} onPress={runGpsAveraging} />
+            ) : null}
+            <Row gap={space.sm}>
+              <Button title="Abbrechen" variant="secondary" compact onPress={resetMode} style={{ flex: 1.3 }} />
+              <Button title={placeTreeId ? 'Position übernehmen' : 'Hier setzen'} icon="check-bold" onPress={confirmPlace} style={{ flex: 1.7 }} big disabled={!view} />
+            </Row>
+          </View>
+        ) : null}
+
+        {mode === 'draw' ? (
+          <View style={styles.panel}>
+            <Row gap={space.sm}>
+              <Button title="Punkt setzen" icon="map-marker-plus-outline" variant="secondary" onPress={() => mapRef.current?.drawAddCenter()} style={{ flex: 1.4 }} />
+              <Button title="Zurück" icon="undo" variant="secondary" onPress={() => mapRef.current?.drawUndo()} disabled={!draft.length} style={{ flex: 1 }} />
+            </Row>
+            <Row gap={space.sm}>
+              <Button title="Abbrechen" variant="secondary" compact onPress={resetMode} style={{ flex: 1.3 }} />
+              <Button title="Fertig" icon="check-bold" onPress={finishDraw} disabled={draft.length < 3} style={{ flex: 1.7 }} big />
+            </Row>
+          </View>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  topBar: { position: 'absolute', top: 0, left: space.md, right: space.md, alignItems: 'flex-start' },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: colors.surface, borderRadius: radius.pill, paddingHorizontal: space.lg, minHeight: 48, borderWidth: 2, borderColor: colors.text },
+  pillText: { fontSize: font.label, fontWeight: '700', color: colors.text },
+  hintBox: { backgroundColor: colors.text, borderRadius: radius.lg, padding: space.md, alignSelf: 'stretch', gap: 2 },
+  hintTitle: { color: '#fff', fontSize: font.title, fontWeight: '800' },
+  hintText: { color: '#EDE7DA', fontSize: font.small + 1 },
+  fabs: { position: 'absolute', right: space.md, gap: space.md },
+  bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: space.md, alignItems: 'center' },
+  panel: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: space.lg, gap: space.md, borderWidth: 2, borderColor: colors.text, width: '100%', maxWidth: 640 },
+  panelFlat: { width: '100%', maxWidth: 640 },
+});
