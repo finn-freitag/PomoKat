@@ -7,3 +7,6 @@
 *.keystore
 
 .DS_Store
+
+# Abhängigkeiten (npm-Workspaces im Root)
+node_modules/
