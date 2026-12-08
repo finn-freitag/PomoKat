@@ -1,15 +1,15 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { DictationInput } from '@/components/DictationInput';
 import { BoniturPicker, LastActivity, PhotoThumb, StatusBadge, YieldChart } from '@/components/domain';
 import { Sheet } from '@/components/Sheet';
 import { useToast } from '@/components/Toast';
-import { ActionTile, Button, Card, ChoiceGroup, Field, Icon, Input, KeyValue, NumberStepper, Row, Screen, SectionTitle, T } from '@/components/ui';
-import { addLog, deleteLogs, getSettings, getTreeSummary, listGrafts, listLogs, listPhotos, yieldHistory } from '@/db/repo';
+import { ActionTile, Button, Card, ChoiceGroup, confirmDestructive, Field, Icon, Input, KeyValue, NumberStepper, Row, Screen, SectionTitle, T } from '@/components/ui';
+import { addLog, deleteLogs, getSettings, updateLog, getTreeSummary, listGrafts, listLogs, listPhotos, yieldHistory } from '@/db/repo';
 import { BONITUR, LOG_TYPES, logTypeDef, PHOTO_KINDS, photoKindLabel, STATUS, stemFormLabel } from '@/domain/constants';
-import type { LogType, PhotoKind } from '@/domain/types';
+import type { CareLog, LogType, PhotoKind } from '@/domain/types';
 import { formatDate, MONTHS, parseGermanDate, todayIso } from '@/lib/date';
 import { goToMap } from '@/lib/nav';
 import { useData } from '@/lib/store';
@@ -28,6 +28,7 @@ export default function TreeScreen() {
 
   const [yieldOpen, setYieldOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [editLog, setEditLog] = useState<CareLog | null>(null);
   const [photoOpen, setPhotoOpen] = useState(false);
 
   if (!tree) {
@@ -83,10 +84,13 @@ export default function TreeScreen() {
       <View style={{ gap: space.xs }}>
         <Row style={{ justifyContent: 'space-between' }}>
           <T muted>{tree.meadow_name ?? 'Ohne Fläche'}</T>
-          <View style={styles.idBadge} accessibilityLabel={`Baum-ID ${tree.short_id}`}>
-            <Icon name="qrcode" size={18} color={colors.text} />
-            <Text style={styles.idText}>{tree.short_id}</Text>
-          </View>
+          {/* Die Kurz-ID ist erst mit Cloud relevant (QR-Plakette → öffentliche Infoseite) */}
+          {settings?.cloudUrl ? (
+            <View style={styles.idBadge} accessibilityLabel={`Baum-ID ${tree.short_id}`}>
+              <Icon name="qrcode" size={18} color={colors.text} />
+              <Text style={styles.idText}>{tree.short_id}</Text>
+            </View>
+          ) : null}
         </Row>
         <T bold size={font.h1}>
           {tree.varieties || 'Sorte noch nicht erfasst'}
@@ -202,14 +206,10 @@ export default function TreeScreen() {
         return (
           <Pressable
             key={l.id}
-            onLongPress={() =>
-              Alert.alert('Eintrag löschen?', `${def.label} vom ${formatDate(l.date)}`, [
-                { text: 'Abbrechen', style: 'cancel' },
-                { text: 'Löschen', style: 'destructive', onPress: () => deleteLogs([l.id]) },
-              ])
-            }
-            style={styles.logRow}
-            accessibilityHint="Lange drücken zum Löschen">
+            onPress={() => setEditLog(l)}
+            style={({ pressed }) => [styles.logRow, pressed && { opacity: 0.7 }]}
+            accessibilityRole="button"
+            accessibilityHint="Tippen zum Bearbeiten oder Löschen">
             <View style={styles.logIcon}>
               <Icon name={def.icon} size={24} color={colors.primary} />
             </View>
@@ -226,24 +226,48 @@ export default function TreeScreen() {
               </T>
               {l.notes ? <T size={font.small}>{l.notes}</T> : null}
             </View>
+            <Icon name="pencil-outline" size={22} color={colors.textMuted} />
           </Pressable>
         );
       })}
       {logs.length ? (
         <T muted size={13}>
-          Lange auf einen Eintrag drücken, um ihn zu löschen.
+          Auf einen Eintrag tippen, um ihn zu bearbeiten oder zu löschen.
         </T>
       ) : null}
 
       <YieldSheet visible={yieldOpen} onClose={() => setYieldOpen(false)} onSave={saveYield} />
       <PhotoKindSheet visible={photoOpen} onClose={() => setPhotoOpen(false)} onPick={addPhoto} />
-      <MoreLogSheet
+      <LogSheet
+        key={moreOpen ? 'new-open' : 'new'}
         visible={moreOpen}
+        initial={null}
         onClose={() => setMoreOpen(false)}
         onSave={async (data) => {
           const logId = await addLog({ tree_id: id, author, ...data });
           setMoreOpen(false);
           toast({ message: `${logTypeDef(data.type).label} gespeichert`, actionLabel: 'Rückgängig', onAction: () => deleteLogs([logId]) });
+        }}
+      />
+      <LogSheet
+        key={editLog?.id ?? 'edit'}
+        visible={!!editLog}
+        initial={editLog}
+        onClose={() => setEditLog(null)}
+        onSave={async (data) => {
+          if (!editLog) return;
+          await updateLog(editLog.id, data);
+          setEditLog(null);
+          toast({ message: 'Eintrag aktualisiert' });
+        }}
+        onDelete={() => {
+          const log = editLog;
+          if (!log) return;
+          confirmDestructive('Eintrag löschen?', `${logTypeDef(log.type).label} vom ${formatDate(log.date)}`, 'Löschen', async () => {
+            await deleteLogs([log.id]);
+            setEditLog(null);
+            toast({ message: 'Eintrag gelöscht', actionLabel: 'Rückgängig', onAction: () => updateLog(log.id, { deleted_at: null }) });
+          });
         }}
       />
     </Screen>
@@ -289,46 +313,76 @@ function PhotoKindSheet({ visible, onClose, onPick }: { visible: boolean; onClos
   );
 }
 
-function MoreLogSheet({
+type LogDraft = { type: LogType; date: string; notes: string | null; duration_min: number | null; bonitur: number | null; kg: number | null };
+
+/** Anlegen („Andere Maßnahme“) und Bearbeiten/Löschen bestehender Verlaufseinträge. */
+function LogSheet({
   visible,
+  initial,
   onClose,
   onSave,
+  onDelete,
 }: {
   visible: boolean;
+  initial: CareLog | null;
   onClose: () => void;
-  onSave: (d: { type: LogType; date: string; notes: string | null; duration_min: number | null }) => void;
+  onSave: (d: LogDraft) => void;
+  onDelete?: () => void;
 }) {
-  const [type, setType] = useState<LogType>('erhaltungsschnitt');
-  const [dateText, setDateText] = useState('');
-  const [notes, setNotes] = useState('');
-  const [duration, setDuration] = useState<number | null>(null);
-  const date = dateText ? parseGermanDate(dateText) : todayIso();
+  const editing = !!initial;
+  const [type, setType] = useState<LogType>(initial?.type ?? 'erhaltungsschnitt');
+  const [dateText, setDateText] = useState(initial ? formatDate(initial.date) : '');
+  const [notes, setNotes] = useState(initial?.notes ?? '');
+  const [duration, setDuration] = useState<number | null>(initial?.duration_min ?? null);
+  const [bonitur, setBonitur] = useState<number | null>(initial?.bonitur ?? null);
+  const [kg, setKg] = useState<number | null>(initial?.kg ?? null);
+  const date = dateText.trim() ? parseGermanDate(dateText) : todayIso();
+  const isYield = type === 'ertrag';
+  const types = LOG_TYPES.filter((l) => editing || l.value !== 'ertrag');
+
   return (
-    <Sheet visible={visible} onClose={onClose} title="Maßnahme erfassen">
+    <Sheet visible={visible} onClose={onClose} title={editing ? 'Eintrag bearbeiten' : 'Maßnahme erfassen'}>
       <Field label="Art">
-        <ChoiceGroup options={LOG_TYPES.filter((l) => l.value !== 'ertrag').map((l) => ({ value: l.value, label: l.short, icon: l.icon }))} value={type} onChange={(v) => v && setType(v)} />
+        <ChoiceGroup options={types.map((l) => ({ value: l.value, label: l.short, icon: l.icon }))} value={type} onChange={(v) => v && setType(v)} />
       </Field>
-      <Field label="Datum" hint="Leer = heute. Format: TT.MM.JJJJ">
+      <Field label="Datum" hint={editing ? 'Format: TT.MM.JJJJ' : 'Leer = heute. Format: TT.MM.JJJJ'}>
         <Input value={dateText} onChangeText={setDateText} placeholder={formatDate(todayIso())} keyboardType="numbers-and-punctuation" />
       </Field>
-      <Field label="Dauer (Minuten, optional)">
-        <NumberStepper value={duration} onChange={setDuration} step={15} min={0} placeholder="–" suffix="min" />
-      </Field>
+      {isYield ? (
+        <>
+          <Field label="Behang (Bonitur)">
+            <BoniturPicker value={bonitur} onPick={(b) => setBonitur(bonitur === b ? null : b)} />
+          </Field>
+          <Field label="Gewicht (optional)">
+            <NumberStepper value={kg} onChange={setKg} step={5} min={0} placeholder="–" suffix="kg" />
+          </Field>
+        </>
+      ) : (
+        <Field label="Dauer (Minuten, optional)">
+          <NumberStepper value={duration} onChange={setDuration} step={15} min={0} placeholder="–" suffix="min" />
+        </Field>
+      )}
       <Field label="Notiz">
         <DictationInput value={notes} onChangeText={setNotes} placeholder="z. B. Krebsstelle am Südast ausgeschnitten" />
       </Field>
+      {dateText.trim() && !date ? <T style={{ color: colors.accent }}>Datum bitte als TT.MM.JJJJ eingeben.</T> : null}
       <Button
         title="Speichern"
         icon="check-bold"
         big
-        disabled={!date}
-        onPress={() => {
-          onSave({ type, date: date!, notes: notes.trim() || null, duration_min: duration });
-          setNotes('');
-          setDateText('');
-          setDuration(null);
-        }}
+        disabled={!date || (isYield && bonitur == null && kg == null)}
+        onPress={() =>
+          onSave({
+            type,
+            date: date!,
+            notes: notes.trim() || null,
+            duration_min: isYield ? null : duration,
+            bonitur: isYield ? bonitur : null,
+            kg: isYield ? kg : null,
+          })
+        }
       />
+      {onDelete ? <Button title="Eintrag löschen" icon="delete-outline" variant="danger" onPress={onDelete} /> : null}
     </Sheet>
   );
 }

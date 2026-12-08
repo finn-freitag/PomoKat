@@ -78,7 +78,7 @@ export default function TreeEditScreen() {
       </Field>
 
       <Field label="Pflanzjahr" hint="Bei Altbäumen geschätzt – lieber ungefähr als gar nicht.">
-        <NumberStepper value={t.planting_year} onChange={(v) => set('planting_year', v == null ? null : Math.round(v))} min={1800} max={year} placeholder="unbekannt" />
+        <NumberStepper value={t.planting_year} onChange={(v) => set('planting_year', v == null ? null : Math.round(v))} min={1800} max={year} start={year} placeholder="unbekannt" />
         <Row wrap gap={space.sm}>
           {[year, year - 1, year - 5, year - 10].map((y) => (
             <Chip key={y} label={String(y)} selected={t.planting_year === y} onPress={() => set('planting_year', y)} />

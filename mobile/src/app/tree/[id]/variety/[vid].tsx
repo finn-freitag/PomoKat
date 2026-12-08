@@ -261,7 +261,7 @@ export default function GraftScreen() {
         <Input value={d.crown_section ?? ''} onChangeText={(v) => set('crown_section', v)} placeholder="oder frei, z. B. „2. Ast links über Weg“" />
       </Field>
       <Field label="Veredelungsjahr">
-        <NumberStepper value={d.graft_year} onChange={(v) => set('graft_year', v == null ? null : Math.round(v))} min={1850} max={new Date().getFullYear()} placeholder="unbekannt" />
+        <NumberStepper value={d.graft_year} onChange={(v) => set('graft_year', v == null ? null : Math.round(v))} min={1850} max={new Date().getFullYear()} start={new Date().getFullYear()} placeholder="unbekannt" />
       </Field>
 
       {!isNew ? (
