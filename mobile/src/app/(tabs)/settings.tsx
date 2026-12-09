@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Alert, Platform, Pressable, View } from 'react-native';
 
+import { CloudSection } from '@/components/CloudSection';
 import { Button, Card, Field, Icon, Input, KeyValue, Row, Screen, SectionTitle, T, Toggle } from '@/components/ui';
 import { getSettings, getStats, setSetting, type Settings } from '@/db/repo';
 import { useData } from '@/lib/store';
@@ -13,7 +14,7 @@ import { getQueueState, type QueueState } from '@/services/uploadQueue';
 import { colors, font, radius, space } from '@/theme';
 
 const QUEUE_TEXT: Record<QueueState['reason'], string> = {
-  'no-cloud': 'Fotos sind sicher lokal gespeichert. Upload startet, sobald eine PomoKat-Cloud verbunden ist.',
+  'no-cloud': 'Fotos sind sicher lokal gespeichert. Der Upload startet, sobald du mit einer PomoKat-Cloud verbunden bist.',
   'waiting-wifi': 'Warte auf WLAN …',
   offline: 'Offline – Upload folgt automatisch.',
   uploading: 'Upload läuft …',
@@ -161,7 +162,7 @@ function SettingsForm({ s }: { s: Settings }) {
         </>
       ) : null}
 
-      <SectionTitle>Fotos & Synchronisation</SectionTitle>
+      <SectionTitle>Fotos</SectionTitle>
       <Card>
         <Toggle label="Fotos nur im WLAN hochladen" value={s.uploadWifiOnly} onChange={(v) => setSetting('uploadWifiOnly', v)} hint="Schont das mobile Datenvolumen." />
         <KeyValue k="Fotos in Warteschlange" v={String(queue?.pending ?? 0)} />
@@ -170,10 +171,10 @@ function SettingsForm({ s }: { s: Settings }) {
             {QUEUE_TEXT[queue.reason]}
           </T>
         ) : null}
-        <Field label="PomoKat-Cloud" hint="Synchronisation mit einer eigenen oder öffentlichen PomoKat-Instanz – folgt in einer kommenden Version.">
-          <Input value="" editable={false} placeholder="https://… (bald verfügbar)" />
-        </Field>
       </Card>
+
+      <SectionTitle>PomoKat-Cloud</SectionTitle>
+      <CloudSection />
 
       <SectionTitle>Daten</SectionTitle>
       <Button title="Sortenkatalog" icon="food-apple-outline" variant="secondary" onPress={() => router.push('/varieties')} />
@@ -184,7 +185,7 @@ function SettingsForm({ s }: { s: Settings }) {
       <Button title="Datensicherung (JSON)" icon="database-export-outline" variant="secondary" onPress={() => exportBackup()} />
 
       <T muted size={font.small} style={{ textAlign: 'center', marginTop: space.lg }}>
-        PomoKat {Constants.expoConfig?.version ?? ''} · Open Source · Daten bleiben auf deinem Gerät
+        PomoKat {Constants.expoConfig?.version ?? ''} · Open Source · ohne Anmeldung bleiben alle Daten auf deinem Gerät
       </T>
     </Screen>
   );

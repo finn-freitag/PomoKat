@@ -1,5 +1,8 @@
 # Baut die Android-App und veröffentlicht sie als GitHub-Release,
-# sobald neue Commits auf den Branch "release" kommen.
+# sobald neue Commits auf den Branch "release" kommen. Anschließend wird mit
+# demselben Tag das Docker-Image der PomoKat-Cloud gebaut (docker-image.yml).
+# Hinweis: Releases, die hier mit GITHUB_TOKEN entstehen, lösen keine weiteren
+# Workflows aus – deshalb wird der Docker-Build direkt als Job eingehängt.
 #
 # Benötigte Repository-Secrets für eine dauerhaft gleiche Signatur
 # (Voraussetzung dafür, dass Updates über eine bestehende Installation gehen):
@@ -18,6 +21,7 @@ on:
 
 permissions:
   contents: write
+  packages: write
 
 concurrency:
   group: android-release
@@ -27,6 +31,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     defaults:
       run:
         working-directory: mobile
@@ -38,7 +44,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: mobile/package-lock.json
+          cache-dependency-path: package-lock.json
 
       - uses: actions/setup-java@v4
         with:
@@ -47,8 +53,10 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      # Monorepo (npm-Workspaces): App und gemeinsames Paket installieren
       - name: Abhängigkeiten installieren
-        run: npm ci
+        working-directory: .
+        run: npm ci -w pomokat -w @pomokat/shared
 
       - name: Version bestimmen
         id: version
@@ -105,3 +113,10 @@ jobs:
             --target "${{ github.sha }}" \
             --title "PomoKat ${{ steps.version.outputs.version }} (Build ${{ steps.version.outputs.code }})" \
             --generate-notes
+
+  # Docker-Image der Cloud mit demselben Tag (benötigt oben „packages: write“)
+  docker:
+    needs: build
+    uses: ./.github/workflows/docker-image.yml
+    with:
+      tag: ${{ needs.build.outputs.tag }}

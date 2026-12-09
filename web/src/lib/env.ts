@@ -1,0 +1,67 @@
+import 'server-only';
+
+import fs from 'node:fs';
+
+/**
+ * Zentrale Konfiguration aus Umgebungsvariablen (dokumentiert in .env.example).
+ */
+function bool(v: string | undefined, def: boolean) {
+  if (v == null || v === '') return def;
+  return ['1', 'true', 'yes', 'ja', 'on'].includes(v.toLowerCase());
+}
+
+/** Text direkt aus der Variable oder – bei *_FILE – aus einer Datei. */
+function textOrFile(name: string): string {
+  const file = process.env[`${name}_FILE`];
+  if (file) {
+    try {
+      return fs.readFileSync(file, 'utf8');
+    } catch {
+      console.warn(`[PomoKat] ${name}_FILE (${file}) konnte nicht gelesen werden.`);
+    }
+  }
+  return (process.env[name] ?? '').replace(/\\n/g, '\n');
+}
+
+const baseUrl = (process.env.BASE_URL ?? 'http://localhost:3000').replace(/\/+$/, '');
+
+export const env = {
+  baseUrl,
+  secure: baseUrl.startsWith('https://'),
+  instanceName: process.env.INSTANCE_NAME || 'PomoKat',
+  databaseUrl: process.env.DATABASE_URL ?? 'postgres://pomokat:pomokat@localhost:5432/pomokat',
+  secret: process.env.SECRET ?? '',
+  allowSignup: bool(process.env.ALLOW_SIGNUP, true),
+  requireEmailVerification: bool(process.env.REQUIRE_EMAIL_VERIFICATION, false),
+  trustProxy: bool(process.env.TRUST_PROXY, true),
+  uploadDir: process.env.UPLOAD_DIR ?? '/data/uploads',
+  maxUploadMb: Number(process.env.MAX_UPLOAD_MB ?? 15),
+  s3: process.env.S3_BUCKET
+    ? {
+        endpoint: (process.env.S3_ENDPOINT ?? '').replace(/\/+$/, ''),
+        region: process.env.S3_REGION ?? 'auto',
+        bucket: process.env.S3_BUCKET,
+        accessKeyId: process.env.S3_ACCESS_KEY_ID ?? '',
+        secretAccessKey: process.env.S3_SECRET_ACCESS_KEY ?? '',
+      }
+    : null,
+  smtp: process.env.SMTP_HOST
+    ? {
+        host: process.env.SMTP_HOST,
+        port: Number(process.env.SMTP_PORT ?? 587),
+        secure: bool(process.env.SMTP_SECURE, false),
+        user: process.env.SMTP_USER ?? '',
+        pass: process.env.SMTP_PASSWORD ?? '',
+        from: process.env.SMTP_FROM ?? `PomoKat <noreply@${new URL(baseUrl).hostname}>`,
+      }
+    : null,
+  githubRepo: process.env.GITHUB_REPO || 'finn-freitag/PomoKat',
+  get imprint() {
+    return textOrFile('IMPRINT_MARKDOWN');
+  },
+  get privacy() {
+    return textOrFile('PRIVACY_MARKDOWN');
+  },
+};
+
+export const APP_VERSION = process.env.APP_VERSION || '1.1.0';

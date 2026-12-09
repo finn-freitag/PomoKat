@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024"><defs><linearGradient id="apple" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E5483B"/><stop offset="1" stop-color="#A9221A"/></linearGradient><radialGradient id="bg" cx="0.5" cy="0.3" r="0.8"><stop offset="0" stop-color="#3F7A28"/><stop offset="1" stop-color="#1F3F13"/></radialGradient></defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <path d="M0 860 Q 512 780 1024 860 L1024 1024 L0 1024 Z" fill="#000" fill-opacity="0.12"/>
+  <path d="M0 940 Q 512 870 1024 940 L1024 1024 L0 1024 Z" fill="#000" fill-opacity="0.12"/>
+  <ellipse cx="512" cy="926" rx="96" ry="18" fill="#000" fill-opacity="0.28"/>
+  <!-- Apfel als Kartenmarker -->
+  <path d="M512 330 C 580 262, 744 262, 798 392 C 846 508, 820 640, 742 724 C 676 796, 604 830, 548 892 Q 512 930, 476 892 C 420 830, 348 796, 282 724 C 204 640, 178 508, 226 392 C 280 262, 444 262, 512 330 Z" fill="url(#apple)"/>
+  <path d="M276 420 C 296 350, 360 312, 420 316" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="30" stroke-linecap="round"/>
+  <!-- Stiel und Blatt -->
+  <path d="M512 322 C 512 280, 520 240, 540 206" fill="none" stroke="#5B3A1E" stroke-width="30" stroke-linecap="round"/>
+  <path d="M540 236 C 586 160, 690 148, 748 178 C 702 252, 610 278, 540 236 Z" fill="#9CCC65"/>
+  <path d="M556 232 C 610 206, 664 192, 724 184" fill="none" stroke="#5E8C2A" stroke-width="10" stroke-linecap="round"/>
+  <!-- Markerloch -->
+  <circle cx="512" cy="548" r="104" fill="#F4F1EA"/>
+</svg>

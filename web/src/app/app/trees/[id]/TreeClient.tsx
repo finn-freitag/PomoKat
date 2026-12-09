@@ -1,0 +1,263 @@
+'use client';
+
+import { useRouter } from 'next/navigation';
+import { useState, useTransition } from 'react';
+
+import { BONITUR, formatDate, LOG_TYPES, todayIso, type LogType } from '@pomokat/shared';
+import { Chips, DictationTextarea, Field } from '@/components/edit';
+import { Icon } from '@/components/Icon';
+import { addLog, deleteRecord, updateRecord } from '../../actions';
+
+/** Erfassung mit 2 Klicks: Maßnahme wählen = gespeichert, danach rückgängig möglich. */
+export function QuickLog({ treeId }: { treeId: string }) {
+  const router = useRouter();
+  const [last, setLast] = useState<{ id: string; label: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [more, setMore] = useState(false);
+  const [pending, start] = useTransition();
+  const quick = LOG_TYPES.filter((l) => l.quick);
+  const other = LOG_TYPES.filter((l) => !l.quick && l.value !== 'ertrag');
+
+  function log(type: LogType, label: string) {
+    start(async () => {
+      const r = await addLog(treeId, { type, date: todayIso() });
+      if (!r.ok || !r.id) return setError(r.error ?? 'Fehler');
+      setError(null);
+      setLast({ id: r.id, label });
+      router.refresh();
+    });
+  }
+
+  return (
+    <div className="stack">
+      <div className="quick">
+        {(more ? [...quick, ...other] : quick).map((l) => (
+          <button key={l.value} type="button" onClick={() => log(l.value, l.label)} disabled={pending}>
+            <Icon name={l.icon} /> {l.short}
+          </button>
+        ))}
+        <button type="button" onClick={() => setMore(!more)}>
+          <Icon name={more ? 'chevron-left' : 'plus'} /> {more ? 'Weniger' : 'Weitere'}
+        </button>
+      </div>
+      {last ? (
+        <div className="alert ok row-between" role="status">
+          <span>
+            {last.label} heute gespeichert.
+          </span>
+          <button
+            type="button"
+            className="btn secondary compact"
+            onClick={() =>
+              start(async () => {
+                await deleteRecord('logs', last.id);
+                setLast(null);
+                router.refresh();
+              })
+            }>
+            <Icon name="undo" size={20} /> Rückgängig
+          </button>
+        </div>
+      ) : null}
+      {error ? <div className="alert err">{error}</div> : null}
+    </div>
+  );
+}
+
+/** Ertrag: Bonitur 0–5 (ein Klick) und optional kg, auch für Vorjahre. */
+export function YieldEntry({ treeId, grafts }: { treeId: string; grafts: { id: string; name: string }[] }) {
+  const router = useRouter();
+  const thisYear = new Date().getFullYear();
+  const [year, setYear] = useState(thisYear);
+  const [kg, setKg] = useState('');
+  const [graft, setGraft] = useState<string | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+
+  function save(bonitur: number | null) {
+    const k = kg ? Number(kg.replace(',', '.')) : null;
+    if (k != null && (!Number.isFinite(k) || k < 0)) return setMsg('Ungültige kg-Angabe');
+    if (bonitur == null && k == null) return setMsg('Bitte Bonitur wählen oder kg eintragen.');
+    start(async () => {
+      const date = year === thisYear ? todayIso() : `${year}-09-30`;
+      const r = await addLog(treeId, { type: 'ertrag', date, bonitur, kg: k, graft_id: graft });
+      setMsg(r.ok ? `Ertrag ${year} gespeichert.` : (r.error ?? 'Fehler'));
+      if (r.ok) {
+        setKg('');
+        router.refresh();
+      }
+    });
+  }
+
+  return (
+    <div className="card stack">
+      <div className="row-between">
+        <h3 style={{ margin: 0 }}>Ertrag / Behang</h3>
+        <Chips options={[thisYear, thisYear - 1, thisYear - 2, thisYear - 3].map((y) => ({ value: y, label: String(y) }))} value={year} onChange={(v) => v && setYear(v)} />
+      </div>
+      <div className="bonitur">
+        {BONITUR.map((b) => (
+          <button key={b.value} type="button" disabled={pending} onClick={() => save(b.value)} aria-label={`Bonitur ${b.value}: ${b.label}`}>
+            <b>{b.value}</b>
+            <span>{b.label}</span>
+          </button>
+        ))}
+      </div>
+      <div className="row">
+        <input className="input" style={{ maxWidth: 160 }} inputMode="decimal" placeholder="kg (optional)" value={kg} onChange={(e) => setKg(e.target.value)} aria-label="Ertrag in kg" />
+        {grafts.length > 1 ? (
+          <select className="input" style={{ maxWidth: 260 }} value={graft ?? ''} onChange={(e) => setGraft(e.target.value || null)} aria-label="Sorte">
+            <option value="">ganzer Baum</option>
+            {grafts.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.name}
+              </option>
+            ))}
+          </select>
+        ) : null}
+        <button type="button" className="btn secondary" disabled={pending || !kg} onClick={() => save(null)}>
+          Nur kg speichern
+        </button>
+      </div>
+      <p className="hint" style={{ margin: 0 }}>
+        Ein Klick auf die Bonitur speichert (mit eingetragenen kg). Vorjahre über die Jahresauswahl nachtragen.
+      </p>
+      {msg ? <div className="alert info">{msg}</div> : null}
+    </div>
+  );
+}
+
+type L = { id: string; type: LogType; label: string; icon: string; date: string; bonitur: number | null; kg: number | null; duration_min: number | null; notes: string | null; author: string | null; user_name: string | null; graft_id: string | null };
+
+/** Verlauf: Klick auf einen Eintrag öffnet die Bearbeitung. */
+export function LogHistory({ logs, grafts, editable }: { logs: L[]; grafts: { id: string; name: string }[]; editable: boolean }) {
+  const [open, setOpen] = useState<string | null>(null);
+  if (!logs.length) return <p className="muted">Noch keine Einträge.</p>;
+  return (
+    <ul className="list">
+      {logs.map((l) =>
+        open === l.id ? (
+          <li key={l.id}>
+            <LogEditor log={l} grafts={grafts} onClose={() => setOpen(null)} />
+          </li>
+        ) : (
+          <li key={l.id}>
+            <button type="button" className="list-item" style={{ width: '100%', textAlign: 'left', font: 'inherit', cursor: editable ? 'pointer' : 'default' }} onClick={() => editable && setOpen(l.id)}>
+              <Icon name={l.icon} color="var(--primary)" />
+              <span style={{ flex: 1 }}>
+                <span className="bold" style={{ display: 'block' }}>
+                  {l.label}
+                  {l.bonitur != null ? ` · Bonitur ${l.bonitur}` : ''}
+                  {l.kg != null ? ` · ${l.kg} kg` : ''}
+                  {l.duration_min ? ` · ${Math.round(l.duration_min)} min` : ''}
+                </span>
+                <span className="muted small">
+                  {formatDate(l.date)}
+                  {l.user_name ? ` · ${l.user_name}` : ''}
+                  {l.author && l.author !== l.user_name ? ` · ${l.author}` : ''}
+                  {l.notes ? ` · ${l.notes}` : ''}
+                </span>
+              </span>
+              {editable ? <Icon name="pencil" size={20} color="var(--muted)" /> : null}
+            </button>
+          </li>
+        ),
+      )}
+    </ul>
+  );
+}
+
+function LogEditor({ log, grafts, onClose }: { log: L; grafts: { id: string; name: string }[]; onClose: () => void }) {
+  const router = useRouter();
+  const [l, setL] = useState(log);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const num = (s: string) => (s.trim() === '' ? null : Number(s.replace(',', '.')));
+  return (
+    <div className="card stack">
+      {error ? <div className="alert err">{error}</div> : null}
+      <Field label="Maßnahme">
+        <select className="input" value={l.type} onChange={(e) => setL({ ...l, type: e.target.value as LogType })}>
+          {LOG_TYPES.map((t) => (
+            <option key={t.value} value={t.value}>
+              {t.label}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <div className="grid-3">
+        <Field label="Datum">
+          <input type="date" className="input" value={l.date.slice(0, 10)} onChange={(e) => setL({ ...l, date: e.target.value })} />
+        </Field>
+        {l.type === 'ertrag' ? (
+          <>
+            <Field label="Bonitur (0–5)">
+              <input className="input" inputMode="numeric" value={l.bonitur ?? ''} onChange={(e) => setL({ ...l, bonitur: num(e.target.value) })} />
+            </Field>
+            <Field label="kg">
+              <input className="input" inputMode="decimal" value={l.kg ?? ''} onChange={(e) => setL({ ...l, kg: num(e.target.value) })} />
+            </Field>
+          </>
+        ) : (
+          <Field label="Dauer (Minuten)">
+            <input className="input" inputMode="numeric" value={l.duration_min ?? ''} onChange={(e) => setL({ ...l, duration_min: num(e.target.value) })} />
+          </Field>
+        )}
+      </div>
+      {grafts.length ? (
+        <Field label="Sorte (optional)">
+          <select className="input" value={l.graft_id ?? ''} onChange={(e) => setL({ ...l, graft_id: e.target.value || null })}>
+            <option value="">ganzer Baum</option>
+            {grafts.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+      ) : null}
+      <Field label="Beteiligte (Freitext)">
+        <input className="input" value={l.author ?? ''} onChange={(e) => setL({ ...l, author: e.target.value })} />
+      </Field>
+      <Field label="Notizen">
+        <DictationTextarea value={l.notes ?? ''} onChange={(v) => setL({ ...l, notes: v })} rows={2} />
+      </Field>
+      <div className="row-between">
+        <button
+          type="button"
+          className="btn danger"
+          disabled={pending}
+          onClick={() => {
+            if (!window.confirm('Eintrag löschen?')) return;
+            start(async () => {
+              const r = await deleteRecord('logs', l.id);
+              if (!r.ok) return setError(r.error ?? 'Fehler');
+              onClose();
+              router.refresh();
+            });
+          }}>
+          <Icon name="delete-outline" /> Löschen
+        </button>
+        <div className="row">
+          <button type="button" className="btn ghost" onClick={onClose}>
+            Abbrechen
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={pending}
+            onClick={() =>
+              start(async () => {
+                const r = await updateRecord('logs', l.id, { type: l.type, date: l.date, bonitur: l.bonitur, kg: l.kg, duration_min: l.duration_min, notes: l.notes?.trim() || null, author: l.author?.trim() || null, graft_id: l.graft_id });
+                if (!r.ok) return setError(r.error ?? 'Fehler');
+                onClose();
+                router.refresh();
+              })
+            }>
+            <Icon name="content-save" /> Speichern
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

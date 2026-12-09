@@ -1,0 +1,8 @@
+# Override zum lokalen Bauen des Images aus dem Repository (statt GHCR):
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+services:
+  web:
+    image: pomokat-web:local
+    build:
+      context: ..
+      dockerfile: web/Dockerfile
