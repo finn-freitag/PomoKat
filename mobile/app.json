@@ -2,7 +2,7 @@
   "expo": {
     "name": "PomoKat",
     "slug": "pomokat",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "pomokat",
@@ -58,12 +58,16 @@
           "microphonePermission": "PomoKat nutzt das Mikrofon für die Diktierfunktion bei Notizen.",
           "speechRecognitionPermission": "PomoKat wandelt diktierte Notizen in Text um."
         }
-      ]
+      ],
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
     },
-    "description": "Open-Source-App zur Dokumentation von Streuobstbäumen für Pomologinnen und Pomologen."
+    "description": "Open-Source-App zur Dokumentation von Streuobstbäumen für Pomologinnen und Pomologen.",
+    "extra": {
+      "defaultCloudUrl": ""
+    }
   }
 }

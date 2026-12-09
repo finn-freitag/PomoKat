@@ -74,7 +74,7 @@ const MAP_SCRIPT = String.raw`
     var ring = sel ? C.accent : '#16130F';
     var label = (t.label || '').toString().slice(0, 4);
     var html = '<div class="tree' + (t.status ? '' : ' nostatus') + '" style="width:' + size + 'px;height:' + size + 'px;background:' + fill +
-      ';border-color:' + ring + ';color:' + textCol + ';border-width:' + (sel ? 4 : 3) + 'px">' + label + '</div>';
+      ';border-color:' + ring + ';color:' + textCol + ';border-width:' + (sel ? 4 : 3) + 'px">' + label + (t.pick ? '<i class="pick"></i>' : '') + '</div>';
     // Großzügige unsichtbare Trefferfläche für Handschuhe
     return L.divIcon({ className: 'tree-hit', html: html, iconSize: [56, 56], iconAnchor: [28, 28] });
   }
@@ -191,6 +191,8 @@ body { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color
 .tree { box-sizing: border-box; border-radius: 50%; border-style: solid; display: flex; align-items: center; justify-content: center;
   font-weight: 800; font-size: 14px; box-shadow: 0 2px 6px rgba(0,0,0,.6); }
 .tree.nostatus { border-style: dashed; }
+.tree { position: relative; }
+.tree .pick { position: absolute; right: -5px; top: -5px; width: 13px; height: 13px; border-radius: 50%; background: ${colors.accent}; border: 2px solid #fff; }
 .vertex-hit { background: transparent; border: none; }
 .vertex { width: 22px; height: 22px; margin: 13px; border-radius: 50%; background: #fff; border: 4px solid ${colors.accent}; box-sizing: border-box; box-shadow: 0 1px 4px rgba(0,0,0,.6); }
 .vertex.first { background: ${colors.accent}; }

@@ -10,7 +10,7 @@ import { MONTHS_SHORT } from '@/lib/date';
 import { useData } from '@/lib/store';
 import { colors, font, space } from '@/theme';
 
-type Filter = 'all' | 'undetermined' | 'notCut3' | 'noPosition' | 'noVariety';
+type Filter = 'all' | 'undetermined' | 'notCut3' | 'noPosition' | 'noVariety' | 'selfPick' | 'shared';
 
 const FILTERS: { value: Filter; label: string; test: (t: TreeSummary) => boolean }[] = [
   { value: 'all', label: 'Alle', test: () => true },
@@ -22,6 +22,8 @@ const FILTERS: { value: Filter; label: string; test: (t: TreeSummary) => boolean
   },
   { value: 'noVariety', label: 'Ohne Sorte', test: (t) => t.graft_count === 0 },
   { value: 'noPosition', label: 'Ohne Position', test: (t) => t.lat == null },
+  { value: 'selfPick', label: 'Selbstpflücken', test: (t) => t.pick_allowed },
+  { value: 'shared', label: 'Geteilt mit mir', test: (t) => t.role === 'read' || t.role === 'edit' },
 ];
 
 export default function TreesScreen() {

@@ -8,6 +8,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { ToastProvider } from '@/components/Toast';
 import { getDb } from '@/db/db';
+import { startSyncWatcher } from '@/services/sync';
 import { startUploadWatcher } from '@/services/uploadQueue';
 import { colors, font } from '@/theme';
 
@@ -26,7 +27,12 @@ export default function RootLayout() {
 
   useEffect(() => {
     if (!ready) return;
-    return startUploadWatcher();
+    const stopUpload = startUploadWatcher();
+    const stopSync = startSyncWatcher();
+    return () => {
+      stopUpload();
+      stopSync();
+    };
   }, [ready]);
 
   return (

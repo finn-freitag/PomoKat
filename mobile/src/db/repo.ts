@@ -1,4 +1,6 @@
-import { CUT_TYPES, DEFAULT_VISIBILITY, MEADOW_COLORS, STATUS_ORDER } from '@/domain/constants';
+import { addDirty, isBuiltinVarietyId, parseDirty, resolveSelfPick, serializeDirty } from '@pomokat/shared';
+
+import { CUT_TYPES, MEADOW_COLORS, STATUS_ORDER } from '@/domain/constants';
 import type {
   CareLog,
   Graft,
@@ -7,10 +9,10 @@ import type {
   Meadow,
   Photo,
   PhotoKind,
-  PublicVisibility,
   Tree,
   TreeSummary,
   Variety,
+  VisibilityOverride,
 } from '@/domain/types';
 import { pointInPolygon, type LatLng } from '@/lib/geo';
 import { shortId, uuid } from '@/lib/id';
@@ -32,8 +34,14 @@ function parseJson<T>(s: unknown, fallback: T): T {
   }
 }
 
+/**
+ * Änderungsverfolgung für die Synchronisation: Neue Zeilen bekommen dirty = '*',
+ * Änderungen sammeln die geänderten Feldnamen; local_rev zählt jede Änderung.
+ * (Sync-Code schreibt direkt per SQL und setzt dirty dort selbst.)
+ */
 async function insert(table: string, data: Row) {
   const db = await getDb();
+  data = { ...data, dirty: '*', local_rev: 1 };
   const keys = Object.keys(data);
   await db.runAsync(
     `INSERT INTO ${table} (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`,
@@ -43,10 +51,18 @@ async function insert(table: string, data: Row) {
 
 async function update(table: string, id: string, patch: Row) {
   const db = await getDb();
-  const data: Row = { ...patch, updated_at: now() };
+  const cur = await db.getFirstAsync<Row>(`SELECT * FROM ${table} WHERE id = ?`, [id]);
+  if (!cur) return;
+  // Nur tatsächlich geänderte Felder zählen – Formulare speichern oft alle Felder,
+  // unveränderte dürfen beim Sync keine fremden Änderungen überschreiben (LWW pro Feld).
+  const changed = Object.keys(patch).filter((k) => (patch[k] ?? null) !== (cur[k] ?? null));
+  if (!changed.length) return;
+  const data: Row = Object.fromEntries(changed.map((k) => [k, patch[k]]));
+  data.updated_at = now();
+  data.dirty = serializeDirty(addDirty(parseDirty(cur.dirty as string | null), changed));
   const keys = Object.keys(data);
   await db.runAsync(
-    `UPDATE ${table} SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`,
+    `UPDATE ${table} SET ${keys.map((k) => `${k} = ?`).join(', ')}, local_rev = local_rev + 1 WHERE id = ?`,
     [...keys.map((k) => data[k] as SqlParam), id],
   );
 }
@@ -54,7 +70,8 @@ async function update(table: string, id: string, patch: Row) {
 async function softDelete(table: string, where: string, params: SqlParam[]) {
   const db = await getDb();
   const ts = now();
-  await db.runAsync(`UPDATE ${table} SET deleted_at = ?, updated_at = ? WHERE ${where} AND ${NOT_DELETED}`, [ts, ts, ...params]);
+  const rows = await db.getAllAsync<{ id: string }>(`SELECT id FROM ${table} WHERE ${where} AND ${NOT_DELETED}`, params);
+  for (const r of rows) await update(table, r.id, { deleted_at: ts });
 }
 
 function newSyncFields() {
@@ -71,6 +88,16 @@ export type Settings = {
   uploadWifiOnly: boolean;
   cloudUrl: string;
   lastMapView: string; // JSON {lat,lng,zoom}
+  // Cloud-Konto und Sync-Zustand (Tokens liegen in expo-secure-store)
+  accountId: string;
+  accountUsername: string;
+  accountName: string;
+  accountEmail: string;
+  accountVisibility: string; // JSON VisibilityOverride des Kontos
+  syncCursor: string;
+  syncAccessHash: string;
+  lastSyncAt: string;
+  lastSyncError: string;
 };
 
 const DEFAULT_SETTINGS: Settings = {
@@ -80,6 +107,15 @@ const DEFAULT_SETTINGS: Settings = {
   uploadWifiOnly: true,
   cloudUrl: '',
   lastMapView: '',
+  accountId: '',
+  accountUsername: '',
+  accountName: '',
+  accountEmail: '',
+  accountVisibility: '',
+  syncCursor: '0',
+  syncAccessHash: '',
+  lastSyncAt: '',
+  lastSyncError: '',
 };
 
 export async function getSettings(): Promise<Settings> {
@@ -107,8 +143,13 @@ function toMeadow(r: Row): Meadow {
   return {
     ...(r as Meadow),
     polygon: parseJson<LatLng[]>(r.polygon, []),
-    visibility: { ...DEFAULT_VISIBILITY, ...parseJson<Partial<PublicVisibility>>(r.visibility, {}) },
+    visibility: parseJson<VisibilityOverride>(r.visibility, null),
   };
+}
+
+/** Konto-Sichtbarkeit (geerbt von Flächen ohne eigene Einstellung). */
+export async function getAccountVisibility(): Promise<VisibilityOverride> {
+  return parseJson<VisibilityOverride>((await getSettings()).accountVisibility, null);
 }
 
 export type MeadowSummary = Meadow & { tree_count: number };
@@ -137,7 +178,8 @@ export async function createMeadow(polygon: LatLng[], name?: string): Promise<st
     name: name ?? `Wiese ${count + 1}`,
     polygon: JSON.stringify(polygon),
     color: MEADOW_COLORS[count % MEADOW_COLORS.length],
-    visibility: JSON.stringify(DEFAULT_VISIBILITY),
+    visibility: 'null', // erbt vom Konto (Standard: privat)
+    self_pick: 0,
   });
   // Bereits vorhandene Bäume ohne Fläche, die innerhalb liegen, automatisch zuordnen
   if (polygon.length >= 3) {
@@ -153,7 +195,7 @@ export async function createMeadow(polygon: LatLng[], name?: string): Promise<st
 export async function updateMeadow(id: string, patch: Partial<Omit<Meadow, 'id'>>) {
   const data: Row = { ...patch };
   if (patch.polygon) data.polygon = JSON.stringify(patch.polygon);
-  if (patch.visibility) data.visibility = JSON.stringify(patch.visibility);
+  if ('visibility' in patch) data.visibility = JSON.stringify(patch.visibility ?? null);
   await update('meadows', id, data);
   notifyChange();
 }
@@ -162,21 +204,22 @@ export async function deleteMeadow(id: string) {
   const db = await getDb();
   await softDelete('meadows', 'id = ?', [id]);
   // Bäume bleiben erhalten, verlieren nur die Zuordnung
-  await db.runAsync(`UPDATE trees SET meadow_id = NULL, updated_at = ? WHERE meadow_id = ?`, [now(), id]);
+  const trees = await db.getAllAsync<{ id: string }>(`SELECT id FROM trees WHERE meadow_id = ?`, [id]);
+  for (const t of trees) await update('trees', t.id, { meadow_id: null });
   notifyChange();
 }
 
 // ───────────────────────── Bäume ─────────────────────────
 
 function toTree(r: Row): Tree {
-  return { ...(r as Tree), visibility: r.visibility ? parseJson<PublicVisibility | null>(r.visibility, null) : null };
+  return { ...(r as Tree), visibility: r.visibility ? parseJson<VisibilityOverride>(r.visibility, null) : null };
 }
 
 const STATUS_RANK_SQL = `CASE g.status WHEN 'unbestimmt' THEN 0 WHEN 'verdacht' THEN 1 ELSE 2 END`;
 const CUT_LIST = CUT_TYPES.map((t) => `'${t}'`).join(',');
 
 const SUMMARY_SQL = `
-  SELECT t.*, m.name AS meadow_name,
+  SELECT t.*, m.name AS meadow_name, m.self_pick AS meadow_self_pick,
     (SELECT group_concat(n, ', ') FROM (
        SELECT COALESCE(v.name, g.working_name, 'Unbestimmte Sorte') AS n FROM grafts g
        LEFT JOIN varieties v ON v.id = g.variety_id
@@ -195,6 +238,8 @@ function toSummary(r: Row): TreeSummary {
   return {
     ...toTree(r),
     meadow_name: r.meadow_name,
+    meadow_self_pick: r.meadow_self_pick,
+    pick_allowed: resolveSelfPick(r.meadow_self_pick, r.self_pick),
     varieties: r.varieties,
     worst_status: r.worst_rank == null ? null : STATUS_ORDER[r.worst_rank],
     graft_count: r.graft_count,
@@ -231,7 +276,7 @@ export async function findMeadowAt(p: LatLng): Promise<string | null> {
   return meadows.find((m) => m.polygon.length >= 3 && pointInPolygon(p, m.polygon))?.id ?? null;
 }
 
-export type NewTree = Partial<Omit<Tree, 'id' | 'short_id' | 'created_at' | 'updated_at' | 'deleted_at'>>;
+export type NewTree = Partial<Omit<Tree, 'id' | 'short_id' | 'created_at' | 'updated_at' | 'deleted_at' | 'owner_id' | 'owner_name' | 'role'>>;
 
 export async function createTree(data: NewTree): Promise<string> {
   const db = await getDb();
@@ -267,6 +312,7 @@ export async function createTree(data: NewTree): Promise<string> {
     notes: data.notes ?? null,
     sponsorship: data.sponsorship ?? null,
     visibility: data.visibility ? JSON.stringify(data.visibility) : null,
+    self_pick: data.self_pick ?? null,
   });
   notifyChange();
   return f.id;
@@ -316,6 +362,7 @@ export async function createVariety(data: Partial<Variety> & { name: string }): 
 }
 
 export async function updateVariety(id: string, patch: Partial<Variety>) {
+  if (isBuiltinVarietyId(id)) return; // mitgelieferte Sorten sind schreibgeschützt
   await update('varieties', id, patch);
   notifyChange();
 }
@@ -507,7 +554,7 @@ export async function deletePhoto(id: string) {
 
 export async function listPendingUploads(): Promise<Photo[]> {
   const db = await getDb();
-  return db.getAllAsync<Photo>(`SELECT * FROM photos WHERE upload_status = 'pending' AND ${NOT_DELETED} ORDER BY taken_at`);
+  return db.getAllAsync<Photo>(`SELECT * FROM photos WHERE upload_status = 'pending' AND uri <> '' AND ${NOT_DELETED} ORDER BY taken_at`);
 }
 
 // ───────────────────────── Auswertung / Export ─────────────────────────

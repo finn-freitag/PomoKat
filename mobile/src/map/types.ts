@@ -11,6 +11,7 @@ export type MapTree = {
   lng: number;
   label: string | null;
   status: DeterminationStatus | null;
+  pick?: boolean; // Selbstpflücken erlaubt
   selected?: boolean;
 };
 

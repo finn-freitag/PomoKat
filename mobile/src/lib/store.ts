@@ -13,6 +13,14 @@ export function notifyChange() {
   listeners.forEach((l) => l());
 }
 
+/** Für Hintergrunddienste (z. B. entprellter Sync nach Änderungen). */
+export function subscribeChanges(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => {
+    listeners.delete(fn);
+  };
+}
+
 export function useDataVersion() {
   const [v, setV] = useState(version);
   useEffect(() => {

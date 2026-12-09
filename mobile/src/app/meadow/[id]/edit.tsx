@@ -4,18 +4,22 @@ import { Alert, Pressable, View } from 'react-native';
 
 import { DictationInput } from '@/components/DictationInput';
 import { Button, Card, Field, Icon, Input, Row, Screen, SectionTitle, T, Toggle } from '@/components/ui';
-import { deleteMeadow, getMeadow, updateMeadow } from '@/db/repo';
-import { MEADOW_COLORS, VISIBILITY_LABELS } from '@/domain/constants';
-import type { Meadow, PublicVisibility } from '@/domain/types';
+import { VisibilityEditor } from '@/components/VisibilityEditor';
+import { deleteMeadow, getAccountVisibility, getMeadow, updateMeadow } from '@/db/repo';
+import { MEADOW_COLORS, SELF_PICK_LABEL } from '@/domain/constants';
+import { isOwnerOrLocal, type Meadow, type VisibilityOverride } from '@/domain/types';
+import { resolveVisibility } from '@pomokat/shared';
 import { goBack } from '@/lib/nav';
-import { colors, font, space } from '@/theme';
+import { colors, space } from '@/theme';
 
 export default function MeadowEditScreen() {
   const { id, isNew } = useLocalSearchParams<{ id: string; isNew?: string }>();
   const [m, setM] = useState<Meadow | null>(null);
+  const [accountVis, setAccountVis] = useState<VisibilityOverride>(null);
 
   useEffect(() => {
     getMeadow(id).then(setM);
+    getAccountVisibility().then(setAccountVis);
   }, [id]);
 
   if (!m) return <Screen><T muted>Lädt …</T></Screen>;
@@ -23,7 +27,16 @@ export default function MeadowEditScreen() {
 
   async function save() {
     if (!m) return;
-    await updateMeadow(id, { name: m.name.trim() || 'Wiese', notes: m.notes?.trim() || null, owner_info: m.owner_info?.trim() || null, color: m.color, visibility: m.visibility });
+    const owner = isOwnerOrLocal(m);
+    await updateMeadow(id, {
+      name: m.name.trim() || 'Wiese',
+      notes: m.notes?.trim() || null,
+      owner_info: m.owner_info?.trim() || null,
+      color: m.color,
+      self_pick: m.self_pick,
+      // Sichtbarkeit darf nur der Eigentümer ändern
+      ...(owner ? { visibility: m.visibility } : {}),
+    });
     if (isNew) router.replace(`/meadow/${id}`);
     else goBack();
   }
@@ -59,17 +72,21 @@ export default function MeadowEditScreen() {
         <DictationInput value={m.notes ?? ''} onChangeText={(v) => set('notes', v)} placeholder="Zufahrt, Schlüssel, Besonderheiten …" />
       </Field>
 
-      <SectionTitle>Öffentliche Infoseiten (QR)</SectionTitle>
+      <SectionTitle>Selbstpflücken</SectionTitle>
       <Card>
-        <T muted size={font.small}>
-          Standard für alle Bäume dieser Fläche. Einzelne Bäume können abweichen. Pflegenotizen, Erträge und Adressen sind nie öffentlich – das schützt vor Vandalismus und Erntediebstahl.
-        </T>
-        {(Object.keys(VISIBILITY_LABELS) as (keyof PublicVisibility)[]).map((k) => (
-          <Toggle key={k} label={VISIBILITY_LABELS[k]} value={m.visibility[k]} onChange={(v) => set('visibility', { ...m.visibility, [k]: v })} />
-        ))}
+        <Toggle label={SELF_PICK_LABEL} value={m.self_pick === 1} onChange={(v) => set('self_pick', v ? 1 : 0)} hint="Gilt für alle Bäume dieser Fläche; einzelne Bäume können abweichen." />
       </Card>
 
-      {!isNew ? (
+      <SectionTitle>Öffentliche Sichtbarkeit</SectionTitle>
+      <Card>
+        {isOwnerOrLocal(m) ? (
+          <VisibilityEditor value={m.visibility} parent={resolveVisibility(accountVis)} onChange={(v) => set('visibility', v)} inheritLabel="Einstellungen des Kontos übernehmen" />
+        ) : (
+          <T muted>Geteilt von {m.owner_name ?? 'einem anderen Nutzer'} – die Sichtbarkeit kann nur der Eigentümer ändern.</T>
+        )}
+      </Card>
+
+      {!isNew && isOwnerOrLocal(m) ? (
         <View>
           <Button
             title="Fläche löschen"

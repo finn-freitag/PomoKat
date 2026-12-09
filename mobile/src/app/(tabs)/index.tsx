@@ -53,7 +53,7 @@ export default function MapScreen() {
   }, [settings?.lastMapView !== undefined]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const mapTrees = useMemo(
-    () => trees.filter((t) => t.lat != null && t.lng != null && t.id !== placeTreeId).map((t) => ({ id: t.id, lat: t.lat!, lng: t.lng!, label: t.label, status: t.worst_status, selected: t.id === selectedId })),
+    () => trees.filter((t) => t.lat != null && t.lng != null && t.id !== placeTreeId).map((t) => ({ id: t.id, lat: t.lat!, lng: t.lng!, label: t.label, status: t.worst_status, pick: t.pick_allowed, selected: t.id === selectedId })),
     [trees, selectedId, placeTreeId],
   );
   const mapMeadows = useMemo(

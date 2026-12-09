@@ -6,10 +6,10 @@ import { DictationInput } from '@/components/DictationInput';
 import { BoniturPicker, LastActivity, PhotoThumb, StatusBadge, YieldChart } from '@/components/domain';
 import { Sheet } from '@/components/Sheet';
 import { useToast } from '@/components/Toast';
-import { ActionTile, Button, Card, ChoiceGroup, confirmDestructive, Field, Icon, Input, KeyValue, NumberStepper, Row, Screen, SectionTitle, T } from '@/components/ui';
+import { ActionTile, Badge, Button, Card, ChoiceGroup, confirmDestructive, Field, Icon, Input, KeyValue, NumberStepper, Row, Screen, SectionTitle, T } from '@/components/ui';
 import { addLog, deleteLogs, getSettings, updateLog, getTreeSummary, listGrafts, listLogs, listPhotos, yieldHistory } from '@/db/repo';
 import { BONITUR, LOG_TYPES, logTypeDef, PHOTO_KINDS, photoKindLabel, STATUS, stemFormLabel } from '@/domain/constants';
-import type { CareLog, LogType, PhotoKind } from '@/domain/types';
+import { canEdit, type CareLog, type LogType, type PhotoKind } from '@/domain/types';
 import { formatDate, MONTHS, parseGermanDate, todayIso } from '@/lib/date';
 import { goToMap } from '@/lib/nav';
 import { useData } from '@/lib/store';
@@ -65,6 +65,7 @@ export default function TreeScreen() {
   }
 
   const title = `Baum ${tree.label ?? ''}`.trim();
+  const editable = canEdit(tree);
   const lastYear = yields.length ? yields[yields.length - 1] : null;
 
   return (
@@ -72,7 +73,7 @@ export default function TreeScreen() {
       <Stack.Screen
         options={{
           title,
-          headerRight: () => (
+          headerRight: () => !editable ? null : (
             <Pressable onPress={() => router.push(`/tree/${id}/edit`)} accessibilityLabel="Profil bearbeiten" style={{ padding: space.sm }}>
               <Icon name="pencil" size={28} color={colors.primaryDark} />
             </Pressable>
@@ -100,6 +101,10 @@ export default function TreeScreen() {
           {tree.ripening_months.length ? <T muted size={font.small}>Pflückreife: {[...new Set(tree.ripening_months)].map((m) => MONTHS[m - 1]).join(', ')}</T> : null}
         </Row>
         <LastActivity label="Letzter Schnitt" date={tree.last_cut} />
+        {tree.owner_name ? (
+          <Badge label={`geteilt von ${tree.owner_name}${tree.role === 'read' ? ' · nur lesen' : ''}`} color={colors.info} bg={colors.infoSoft} icon="account-multiple-outline" />
+        ) : null}
+        {tree.pick_allowed ? <Badge label="Selbstpflücken erlaubt" color={colors.accent} bg={colors.accentSoft} icon="hand-heart-outline" /> : null}
       </View>
 
       {isNew && !grafts.length ? (
@@ -111,6 +116,8 @@ export default function TreeScreen() {
       ) : null}
 
       {/* Schnellerfassung */}
+      {editable ? (
+      <>
       <SectionTitle>Erfassen</SectionTitle>
       <View style={styles.tiles}>
         {LOG_TYPES.filter((l) => l.quick).map((l) => (
@@ -120,6 +127,8 @@ export default function TreeScreen() {
         <ActionTile icon="camera" label="Foto" sub="vorher / nachher …" onPress={() => setPhotoOpen(true)} tone="primary" />
       </View>
       <Button title="Andere Maßnahme / mit Notiz" icon="playlist-plus" variant="secondary" onPress={() => setMoreOpen(true)} />
+      </>
+      ) : null}
 
       {/* Sorten */}
       <SectionTitle right={<Button title="Sorte" icon="plus" variant="ghost" compact onPress={() => router.push(`/tree/${id}/variety/new`)} />}>
@@ -206,7 +215,7 @@ export default function TreeScreen() {
         return (
           <Pressable
             key={l.id}
-            onPress={() => setEditLog(l)}
+            onPress={() => editable && setEditLog(l)}
             style={({ pressed }) => [styles.logRow, pressed && { opacity: 0.7 }]}
             accessibilityRole="button"
             accessibilityHint="Tippen zum Bearbeiten oder Löschen">
