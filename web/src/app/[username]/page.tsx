@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { sql } from 'drizzle-orm';
 
-import { formatArea, MONTHS_SHORT, PROFILE_TILES, STATUS, normalizeUsername, yieldByYear, type DeterminationStatus, type ProfileTileType } from '@pomokat/shared';
+import { formatArea, MONTHS_SHORT, PROFILE_TILES, emptyStatusCounts, PUBLIC_STATUS_ORDER, STATUS, normalizeUsername, worstStatusOf, yieldByYear, type DeterminationStatus, type ProfileTileType } from '@pomokat/shared';
 import { Avatar, YieldChart } from '@/components/domain';
 import { Icon } from '@/components/Icon';
 import { PublicMap } from '@/components/PublicMap';
@@ -193,7 +193,7 @@ function renderTile(type: ProfileTileType, d: ProfileData, about: string): React
                   <span className="bold" style={{ display: 'block' }}>
                     {t.grafts?.length ? t.grafts.map((g) => g.name).join(', ') : t.grafts ? 'Sorte noch nicht erfasst' : `Baum ${t.short_id}`}
                   </span>
-                  <span className="muted small">{[t.meadow_name, t.planting_year ? `gepflanzt ${t.planting_year}` : null].filter(Boolean).join(' · ')}</span>
+                  <span className="muted small">{[t.meadow_name, t.species && t.species !== 'Apfel' ? t.species : null, t.planting_year ? `gepflanzt ${t.planting_year_estimated ? 'ca. ' : ''}${t.planting_year}` : null].filter(Boolean).join(' · ')}</span>
                 </span>
                 {t.self_pick ? <Icon name="hand-heart-outline" color="var(--accent)" title="Selbstpflücken erlaubt" /> : null}
               </Link>
@@ -205,7 +205,7 @@ function renderTile(type: ProfileTileType, d: ProfileData, about: string): React
       const map = new Map<string, { count: number; status: Record<DeterminationStatus, number>; ripening: number | null | undefined }>();
       for (const t of d.trees)
         for (const g of t.grafts ?? []) {
-          const v = map.get(g.name) ?? { count: 0, status: { unbestimmt: 0, verdacht: 0, gesichert: 0 }, ripening: g.ripening_month };
+          const v = map.get(g.name) ?? { count: 0, status: emptyStatusCounts(), ripening: g.ripening_month };
           v.count++;
           v.status[g.status]++;
           map.set(g.name, v);
@@ -224,7 +224,7 @@ function renderTile(type: ProfileTileType, d: ProfileData, about: string): React
                     {v.ripening ? ` · Pflückreife ${MONTHS_SHORT[v.ripening - 1]}` : ''}
                   </span>
                 </span>
-                {(['gesichert', 'verdacht', 'unbestimmt'] as const)
+                {PUBLIC_STATUS_ORDER
                   .filter((s) => v.status[s])
                   .map((s) => (
                     <span key={s} className={`badge ${s}`} title={STATUS[s].label}>
@@ -263,7 +263,7 @@ function renderTile(type: ProfileTileType, d: ProfileData, about: string): React
       return (
         <>
           <p className="muted" style={{ margin: 0 }}>
-            An diesen Bäumen dürfen Äpfel kostenlos gepflückt werden. Bitte rücksichtsvoll ernten und nichts beschädigen.
+            An diesen Bäumen darf Obst kostenlos gepflückt werden. Bitte rücksichtsvoll ernten und nichts beschädigen.
           </p>
           <ul className="list">
             {trees.map((t) => (
@@ -288,8 +288,7 @@ function renderTile(type: ProfileTileType, d: ProfileData, about: string): React
 
 function worst(grafts: { status: DeterminationStatus }[] | null): DeterminationStatus | null {
   if (!grafts?.length) return null;
-  const order: DeterminationStatus[] = ['unbestimmt', 'verdacht', 'gesichert'];
-  return order[Math.min(...grafts.map((g) => order.indexOf(g.status)))];
+  return worstStatusOf(grafts.map((g) => g.status));
 }
 
 function dedupe<T extends { lat: number; lng: number }>(arr: T[]): T[] {

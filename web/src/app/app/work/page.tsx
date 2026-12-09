@@ -1,6 +1,6 @@
 import Link from 'next/link';
 
-import { aggregateWork, formatDate, isUuid, logTypeDef } from '@pomokat/shared';
+import { aggregateWork, formatDate, isUuid, logTypeDef, totalWorkMinutes } from '@pomokat/shared';
 import { requireUser } from '@/lib/auth/current';
 import { listMeadows, workLogs } from '@/lib/data/queries';
 import { fmtNumber } from '@/lib/i18n';
@@ -16,7 +16,8 @@ export default async function WorkPage(props: PageProps<'/app/work'>) {
   const rows = aggregateWork(logs);
   const people = new Map<string, number>();
   for (const r of rows) people.set(r.person, (people.get(r.person) ?? 0) + r.minutes);
-  const total = rows.reduce((s, r) => s + r.minutes, 0);
+  // Wie die API: Rohsumme der Einträge (nicht Summe gerundeter Zeilen)
+  const total = totalWorkMinutes(logs);
   const thisYear = new Date().getFullYear();
   const q = (p: Record<string, string | undefined>) => `/app/work?${new URLSearchParams(Object.entries({ meadow: meadowId, year, ...p }).filter(([, v]) => v) as [string, string][])}`;
   return (

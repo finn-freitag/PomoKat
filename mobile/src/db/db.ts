@@ -1,6 +1,13 @@
 import * as SQLite from 'expo-sqlite';
 
-import { VARIETY_SEED } from '@pomokat/shared';
+import {
+  APP_LEGACY_DETERMINATIONS_SQL,
+  APP_MIGRATION_V5_SQL,
+  BUILTIN_VARIETY_UPSERT_SQL,
+  builtinVarietyUpsertParams,
+  VARIETY_SEED,
+  varietySeedFingerprint,
+} from '@pomokat/shared';
 
 /**
  * Lokale Offline-Datenbank. Schema-Versionen werden über PRAGMA user_version
@@ -16,6 +23,7 @@ export function getDb(): Promise<SQLite.SQLiteDatabase> {
     dbPromise = (async () => {
       const db = await SQLite.openDatabaseAsync('pomokat.db');
       await migrate(db);
+      await syncBuiltinVarieties(db);
       return db;
     })();
     dbPromise.catch(() => (dbPromise = null));
@@ -180,6 +188,50 @@ const MIGRATIONS: ((db: SQLite.SQLiteDatabase) => Promise<void>)[] = [
       }
     }
   },
+
+  // v3 – Kronenform getrennt von der Stammform (Spindel/Spalier waren Kronenformen)
+  async (db) => {
+    await db.execAsync(`
+      ALTER TABLE trees ADD COLUMN crown_form TEXT;
+      UPDATE trees SET crown_form = stem_form, stem_form = NULL WHERE stem_form IN ('spindel', 'spalier');
+    `);
+  },
+
+  // v4 – Datenstand 2: Obstart, Baumzustand, Kataster-Maße, Schäden, Habitat, Sorten-Notizen
+  async (db) => {
+    await db.execAsync(`
+      ALTER TABLE trees ADD COLUMN species TEXT NOT NULL DEFAULT 'apfel';
+      ALTER TABLE trees ADD COLUMN tree_status TEXT NOT NULL DEFAULT 'lebend';
+      ALTER TABLE trees ADD COLUMN status_date TEXT;
+      ALTER TABLE trees ADD COLUMN vitality INTEGER;
+      ALTER TABLE trees ADD COLUMN care_state TEXT;
+      ALTER TABLE trees ADD COLUMN trunk_circumference_cm INTEGER;
+      ALTER TABLE trees ADD COLUMN trunk_height_cm INTEGER;
+      ALTER TABLE trees ADD COLUMN tree_height_m REAL;
+      ALTER TABLE trees ADD COLUMN crown_diameter_m REAL;
+      ALTER TABLE trees ADD COLUMN measured_at TEXT;
+      ALTER TABLE trees ADD COLUMN planting_year_estimated INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE trees ADD COLUMN damages TEXT;
+      ALTER TABLE trees ADD COLUMN habitat TEXT;
+      ALTER TABLE varieties ADD COLUMN species TEXT NOT NULL DEFAULT 'apfel';
+      ALTER TABLE varieties ADD COLUMN notes TEXT;
+      CREATE INDEX IF NOT EXISTS idx_trees_status ON trees(tree_status);
+    `);
+    // Die Cloud kennt die neuen Felder (und z. B. die Kronenform aus v3) evtl. schon,
+    // die alte App hat sie beim Pull aber verworfen: einmal alles neu holen. Lokal
+    // geänderte Felder bleiben dabei erhalten (Pull-Merge pro Feld).
+    await db.runAsync(`UPDATE settings SET value = '0' WHERE key = 'syncCursor'`);
+  },
+
+  // v5 – Datenstand 3: Bestimmungshistorie, Pflegeplanung, Erntemenge mit Einheit,
+  // Blütezeit/Ploidie, Förder-/Flächenangaben (SQL gemeinsam mit den Tests in @pomokat/shared)
+  async (db) => {
+    await db.execAsync(APP_MIGRATION_V5_SQL);
+    // Bisherige Bestimmungsangaben als erste Bestimmung übernehmen (gleiche ID wie in der Cloud)
+    await db.runAsync(APP_LEGACY_DETERMINATIONS_SQL);
+    // Die Cloud hat die neuen Tabellen ggf. schon befüllt: einmal alles neu holen
+    await db.runAsync(`UPDATE settings SET value = '0' WHERE key = 'syncCursor'`);
+  },
 ];
 
 async function migrate(db: SQLite.SQLiteDatabase) {
@@ -194,4 +246,25 @@ async function migrate(db: SQLite.SQLiteDatabase) {
     current++;
     await db.execAsync(`PRAGMA user_version = ${current}`);
   }
+}
+
+const SEED_KEY = 'variety_seed_fingerprint';
+
+/**
+ * Gleicht die mitgelieferten Sorten bei jedem Start mit VARIETY_SEED ab (wie
+ * die Cloud beim Serverstart): neue Sorten einfügen, mitgelieferte Einträge
+ * aktualisieren, eigene Sorten (is_custom = 1) nie anfassen, IDs nie ändern.
+ * Geschrieben wird nur, wenn sich die Liste seit dem letzten Abgleich geändert hat.
+ */
+export async function syncBuiltinVarieties(db: SQLite.SQLiteDatabase) {
+  const fingerprint = varietySeedFingerprint();
+  const row = await db.getFirstAsync<{ value: string | null }>('SELECT value FROM settings WHERE key = ?', [SEED_KEY]);
+  if (row?.value === fingerprint) return;
+  const now = new Date().toISOString();
+  await db.withTransactionAsync(async () => {
+    for (const v of VARIETY_SEED) {
+      await db.runAsync(BUILTIN_VARIETY_UPSERT_SQL, builtinVarietyUpsertParams(v, now));
+    }
+    await db.runAsync('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', [SEED_KEY, fingerprint]);
+  });
 }

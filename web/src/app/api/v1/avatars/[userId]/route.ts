@@ -4,7 +4,7 @@ import { NextResponse } from 'next/server';
 import { isUuid, normalizeProfile } from '@pomokat/shared';
 import { authFromRequest } from '@/lib/auth/current';
 import { db } from '@/lib/db';
-import { mimeFromKey, readPhotoFile } from '@/lib/storage';
+import { FILE_RESPONSE_CSP, mimeFromKey, readPhotoFile } from '@/lib/storage';
 
 type Ctx = { params: Promise<{ userId: string }> };
 
@@ -34,6 +34,7 @@ export async function GET(req: Request, ctx: Ctx) {
       // Die URL enthält eine Versionskennung (?v=…), daher lange cachebar
       'Cache-Control': `${isPublic ? 'public' : 'private'}, max-age=86400`,
       'Content-Disposition': 'inline',
+      'Content-Security-Policy': FILE_RESPONSE_CSP,
     },
   });
 }

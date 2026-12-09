@@ -6,8 +6,9 @@ import { DictationInput } from '@/components/DictationInput';
 import { TreeRow } from '@/components/domain';
 import { useToast } from '@/components/Toast';
 import { Button, ChoiceGroup, Field, Input, NumberStepper, Row, Screen, SectionTitle, T } from '@/components/ui';
-import { addLogsBatch, deleteLogs, getMeadow, getSettings, listTreeSummaries } from '@/db/repo';
-import { LOG_TYPES, logTypeDef } from '@/domain/constants';
+import { addLogsBatch, authorWithSelf, deleteLogs, getMeadow, getSettings, listTreeSummaries } from '@/db/repo';
+import { splitMinutes } from '@pomokat/shared';
+import { isGoneStatus, LOG_TYPES, logTypeDef } from '@/domain/constants';
 import type { LogType } from '@/domain/types';
 import { formatDate, parseGermanDate, todayIso } from '@/lib/date';
 import { goBack } from '@/lib/nav';
@@ -22,7 +23,9 @@ export default function BatchScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const toast = useToast();
   const { data: meadow } = useData(() => getMeadow(id), [id]);
-  const { data: trees = [] } = useData(() => listTreeSummaries(id), [id]);
+  // Abgegangene Bäume nicht für Sammel-Einsätze anbieten
+  const { data: allTrees = [] } = useData(() => listTreeSummaries(id), [id]);
+  const trees = allTrees.filter((t) => !isGoneStatus(t.tree_status));
   const [type, setType] = useState<LogType>('erhaltungsschnitt');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [dateText, setDateText] = useState('');
@@ -44,9 +47,11 @@ export default function BatchScreen() {
   async function save() {
     if (!date || !selected.size) return;
     const settings = await getSettings();
-    const minutes = hours ? Math.round((hours * 60) / selected.size) : null;
-    const author = [settings.userName, people.trim()].filter(Boolean).join(', ') || null;
-    const ids = await addLogsBatch([...selected], { type, date, duration_min: minutes, notes: notes.trim() || null, author });
+    // Gesamtzeit ohne Rundungsverlust auf die Bäume verteilen
+    const minutes = hours ? splitMinutes(hours * 60, selected.size) : undefined;
+    // Mit Cloud-Konto setzt der Server den eigenen Namen (user_name) – sonst doppelt gezählt
+    const author = authorWithSelf(settings, people);
+    const ids = await addLogsBatch([...selected], { type, date, notes: notes.trim() || null, author }, minutes);
     toast({ message: `${logTypeDef(type).label} für ${ids.length} ${ids.length === 1 ? 'Baum' : 'Bäume'} gespeichert`, actionLabel: 'Rückgängig', onAction: () => deleteLogs(ids) });
     goBack();
   }

@@ -15,6 +15,34 @@
       "when": 1796814123017,
       "tag": "0001_web_refinements",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796822022746,
+      "tag": "0002_security_hardening",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796824542347,
+      "tag": "0003_crown_form",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796825848300,
+      "tag": "0004_features_species_condition",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796840645535,
+      "tag": "0005_features2_determinations_tasks",
+      "breakpoints": true
     }
   ]
 }

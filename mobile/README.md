@@ -10,21 +10,24 @@ Offline-App (React Native mit Expo SDK 58), mit der man Streuobstbäume direkt a
 - **Offline-Karten:** Jede angesehene Kachel bleibt im Cache. Für Quellen, die es erlauben, lassen sich ganze Ausschnitte vorab herunterladen.
 - **Baumprofil:** Pflanzjahr, Stammform, Unterlage, Patenschaft, Notizen und eine dauerhafte Kurz-ID (z. B. `3tgsp`) für QR-Plaketten (`/b/<id>` in der Cloud).
 - **Mehrsortenbäume:** beliebig viele Sorten pro Baum, jeweils mit Veredelungsjahr, Kronenbereich und Kennzeichnung der Hauptsorte.
-- **Bestimmungsstatus:** Unbestimmt / Verdacht / Gesichert, dazu Datum, Bestimmer/in, Begründung und Fotos von Frucht, Kelch und Stiel. Für unbestimmte Sorten gibt es einen Arbeitsnamen.
+- **Bestimmungsstatus:** Unbestimmt / Vermutet / Gesichert sowie Nicht bestimmbar, Sämling und Unterlage durchgewachsen, dazu Datum, Bestimmer/in, Begründung und Fotos von Frucht, Kelch und Stiel. Für unbestimmte Sorten gibt es einen Arbeitsnamen.
 - **Erfassung mit 2 Taps:** Erziehungsschnitt, Erhaltungsschnitt, Misteln und Wühlmausschutz werden mit einem Tipp gespeichert. Danach kann man den Eintrag rückgängig machen.
-- **Erträge:** Bonitur 0–5 (ein Tipp) und optional kg. Vorjahre lassen sich nachtragen. Ein Balkendiagramm zeigt die Alternanz.
+- **Ernte und Erträge:** Bonitur 0–5 (ein Tipp) und optional die Erntemenge in kg, Kisten, Säcken, Zentnern oder Litern Saft (für die Auswertung in kg umgerechnet). Vorjahre lassen sich nachtragen. Ein Balkendiagramm zeigt die Alternanz.
 - **Sammel-Einsatz:** eine Maßnahme für viele Bäume einer Fläche auf einmal erfassen, mit Stunden und Beteiligten.
-- **Foto-Zeitstrahl:** Fotos nach Monaten gruppiert, getaggt als vorher, nachher, Frucht usw. Ein Vergleich stellt zwei Fotos nebeneinander, mit einem Tipp „letztes Nachher-Foto ↔ aktuelles Foto“.
+- **Bestimmung:** Bestimmungshistorie je Sorte am Baum (Bestimmer/in, Datum, Status, Methode, Belegfrüchte, Notiz); der aktuelle Status ergibt sich aus der jüngsten Bestimmung mit Ergebnis. Bestimmungsfotos: Frucht ganz, Längs- und Querschnitt, Kelch, Stiel, Blüte, Blatt, Habitus.
+- **Pflegeplanung:** Maßnahmen für Baum oder Fläche mit Fälligkeitsdatum planen, Übersicht „überfällig / anstehend“, „Erledigt“ legt normale Einträge an (ohne Push-Erinnerungen).
+- **Befruchter-Hinweis:** Warnung, wenn eine triploide Sorte keine diploide Sorte ähnlicher Blütezeit im Umkreis von 100 m hat (Blütezeit/Ploidie der mitgelieferten Apfelsorten nach Befruchtertabellen).
+- **Foto-Zeitstrahl:** Fotos nach Monaten gruppiert (Bestimmungsfotos nach Fotoart), getaggt als vorher, nachher, Frucht, Längsschnitt usw. Ein Vergleich stellt zwei Fotos nebeneinander, mit einem Tipp „letztes Nachher-Foto ↔ aktuelles Foto“.
 - **Für den Feldeinsatz:** Bedienelemente mindestens 56 px hoch, großer Kontrast, warmer Hintergrund gegen Blendung, haptisches Feedback, Diktierfunktion für alle Notizen.
 - **Fotos:** werden zuerst lokal gespeichert und landen in einer Upload-Warteschlange (Standard: nur über WLAN). Mit Cloud-Konto werden sie hochgeladen; Fotos anderer Geräte und geteilter Bäume lädt die App bei Bedarf und speichert sie im Cache.
-- **PomoKat-Cloud (optional):** Unter „Mehr“ mit Server-Adresse, E-Mail/Username und Passwort anmelden (Konten entstehen nur auf der Website). Beim ersten Login werden vorhandene Daten auf Wunsch ins Konto übernommen. Synchronisiert wird beim Start, bei Netzwechsel, kurz nach Änderungen und per „Jetzt synchronisieren“ – offline geht nichts verloren. Beim Abmelden lassen sich die lokalen Daten behalten oder löschen.
-- **Freigaben:** Flächen und einzelne Bäume per Username zum Lesen oder Bearbeiten freigeben; geteilte Daten sind mit „geteilt von …“ gekennzeichnet und bei Lese-Freigaben schreibgeschützt.
+- **PomoKat-Cloud (optional):** Unter „Mehr“ mit Server-Adresse, E-Mail/Benutzername und Passwort anmelden (Konten entstehen nur auf der Website). Beim ersten Login werden vorhandene Daten auf Wunsch ins Konto übernommen. Synchronisiert wird beim Start, bei Netzwechsel, kurz nach Änderungen und per „Jetzt synchronisieren“ – offline geht nichts verloren. Beim Abmelden lassen sich die lokalen Daten behalten oder löschen.
+- **Freigaben:** Flächen und einzelne Bäume per Benutzername zum Lesen oder Bearbeiten freigeben; geteilte Daten sind mit „geteilt von …“ gekennzeichnet und bei Lese-Freigaben schreibgeschützt.
 - **Selbstpflücken:** pro Fläche (Standard aus) und pro Baum (wie Fläche / erlaubt / nicht erlaubt); Filter in der Baumliste und roter Punkt auf der Karte.
 - **Sichtbarkeit:** Standard privat. Pro Konto, Fläche und Baum einstellbar (vererbt): öffentlich ja/nein, Position exakt/ungefähr/gar nicht, Sorte, Geschmack, Reife, Patenschaft, Pflanzjahr, Fotos, Ertragsdaten, Selbstpflücken.
 - **Mit Konto außerdem:** Profil-Kacheln der öffentlichen Profilseite konfigurieren, Arbeitsstunden pro Person und Fläche, QR-Plaketten als PDF teilen.
 - **Filter:** „Bestimmung offen“, „> 3 Jahre ohne Schnitt“, „ohne Sorte“, „ohne Position“ und Pflückreife nach Monat.
-- **Export:** GeoJSON (für QGIS und Behörden), CSV (mit Excel-tauglichen Umlauten) und eine vollständige JSON-Datensicherung.
-- **Sortenkatalog:** 31 verbreitete Streuobstsorten mit Pflück- und Genussreife sind dabei, eigene Sorten lassen sich ergänzen.
+- **Export:** CSV je Baum und je Sorte am Baum (Sortenkartierung, lesbare Statusnamen), GeoJSON (QGIS, Behörden), KML (Google Earth), GPX (GPS-Geräte), Maßnahmennachweis je Fläche und Zeitraum (CSV, mit Flurstück und Förderprogramm) und eine vollständige JSON-Datensicherung.
+- **Sortenkatalog:** 162 Sorten (Apfel, Birne, Kirsche, Zwetschge/Pflaume, Mirabelle/Reneklode, Quitte, Walnuss – verbreitete Streuobst- und Regionalsorten) mit Pflück- und Genussreife sind dabei und werden bei jedem App-Start mit der mitgelieferten Liste abgeglichen; eigene Sorten lassen sich ergänzen und bleiben unberührt.
 
 ## Entwicklung
 

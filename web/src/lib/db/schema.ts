@@ -13,7 +13,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 
-import type { LatLng, ProfileSettings, VisibilityOverride } from '@pomokat/shared';
+import type { Damages, HabitatFeature, LatLng, ProfileSettings, VisibilityOverride } from '@pomokat/shared';
 
 /**
  * Datenbankschema der PomoKat-Cloud.
@@ -57,6 +57,8 @@ export const users = pgTable(
     custom_tile_url: text('custom_tile_url').notNull().default(''),
     /** Profilbild (Dateischlüssel im Foto-Speicher), nur Web */
     avatar_key: text('avatar_key'),
+    /** Neue, noch nicht bestätigte E-Mail-Adresse (wird erst nach Klick auf den Link übernommen) */
+    pending_email: text('pending_email'),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updated_at: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -83,6 +85,8 @@ export const sessions = pgTable(
     kind: text('kind').$type<'web' | 'app'>().notNull(),
     token_hash: text('token_hash').notNull(),
     refresh_hash: text('refresh_hash'),
+    /** Vorheriges Refresh-Token (Hash): erneute Verwendung = Diebstahl → Sitzung wird beendet */
+    prev_refresh_hash: text('prev_refresh_hash'),
     device_name: text('device_name'),
     user_agent: text('user_agent'),
     ip: text('ip'),
@@ -94,6 +98,7 @@ export const sessions = pgTable(
   (t) => [
     uniqueIndex('sessions_token_idx').on(t.token_hash),
     uniqueIndex('sessions_refresh_idx').on(t.refresh_hash),
+    index('sessions_prev_refresh_idx').on(t.prev_refresh_hash),
     index('sessions_user_idx').on(t.user_id),
   ],
 );
@@ -105,8 +110,16 @@ export const emailTokens = pgTable('email_tokens', {
     .notNull()
     .references(() => users.id, { onDelete: 'cascade' }),
   purpose: text('purpose').$type<'verify' | 'reset'>().notNull(),
+  /** Adresse, an die das Token ging (Bestätigung gilt nur für genau diese Adresse) */
+  email: text('email'),
   expires_at: timestamp('expires_at', { withTimezone: true }).notNull(),
   created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Einmalige Wartungsaufgaben beim Serverstart (z. B. Metadaten aus alten Fotos entfernen). */
+export const maintenanceRuns = pgTable('maintenance_runs', {
+  name: text('name').primaryKey(),
+  done_at: timestamp('done_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
 // ───────────────────────── Fachdaten ─────────────────────────
@@ -130,6 +143,11 @@ export const meadows = pgTable(
     short_id: text('short_id'),
     /** Öffentlicher Infotext für die Wiesenseite (nur Web, im Gegensatz zu notes öffentlich) */
     public_info: text('public_info'),
+    /** Förder- und Flächenangaben (privat, nie öffentlich) */
+    parcel: text('parcel'),
+    funding_program: text('funding_program'),
+    contract_number: text('contract_number'),
+    managed_since: text('managed_since'),
     ...syncCols(),
   },
   (t) => [uniqueIndex('meadows_short_id_idx').on(t.short_id), index('meadows_owner_seq_idx').on(t.owner_id, t.server_seq), index('meadows_seq_idx').on(t.server_seq)],
@@ -151,11 +169,27 @@ export const trees = pgTable(
     gps_accuracy: doublePrecision('gps_accuracy'),
     planting_year: integer('planting_year'),
     stem_form: text('stem_form'),
+    crown_form: text('crown_form'),
     rootstock: text('rootstock'),
     notes: text('notes'),
     sponsorship: text('sponsorship'),
     visibility: jsonb('visibility').$type<VisibilityOverride>(),
     self_pick: integer('self_pick'),
+    /** Obstart (Altbestand = Apfel) */
+    species: text('species').notNull().default('apfel'),
+    /** Zustand/Abgang: lebend, abgaengig, abgestorben, gefaellt (abgegangene Bäume bleiben erhalten) */
+    tree_status: text('tree_status').notNull().default('lebend'),
+    status_date: text('status_date'),
+    vitality: integer('vitality'),
+    care_state: text('care_state'),
+    trunk_circumference_cm: integer('trunk_circumference_cm'),
+    trunk_height_cm: integer('trunk_height_cm'),
+    tree_height_m: doublePrecision('tree_height_m'),
+    crown_diameter_m: doublePrecision('crown_diameter_m'),
+    measured_at: text('measured_at'),
+    planting_year_estimated: integer('planting_year_estimated').notNull().default(0),
+    damages: jsonb('damages').$type<Damages>(),
+    habitat: jsonb('habitat').$type<HabitatFeature[]>(),
     created_by: uuid('created_by'),
     /** Foto, das als Profilbild des Baums auf der Infoseite erscheint (nur Web, nicht synchronisiert) */
     cover_photo_id: uuid('cover_photo_id'),
@@ -181,6 +215,11 @@ export const varieties = pgTable(
     eating_ripeness: text('eating_ripeness'),
     taste: text('taste'),
     usage: text('usage'),
+    species: text('species').notNull().default('apfel'),
+    notes: text('notes'),
+    /** Blütezeit (frueh … spaet) und Ploidie (2/3) für den Befruchter-Hinweis */
+    bloom: text('bloom'),
+    ploidy: integer('ploidy'),
     is_custom: integer('is_custom').notNull().default(1),
     ...syncCols(),
   },
@@ -230,9 +269,62 @@ export const logs = pgTable(
     duration_min: integer('duration_min'),
     notes: text('notes'),
     author: text('author'),
+    /** Erntemenge in der eingegebenen Einheit (kg enthält die Umrechnung) */
+    amount: doublePrecision('amount'),
+    unit: text('unit'),
     ...syncCols(),
   },
   (t) => [index('logs_tree_idx').on(t.tree_id, t.date), index('logs_owner_seq_idx').on(t.owner_id, t.server_seq)],
+);
+
+/** Bestimmungshistorie je Sorte am Baum (der aktuelle Stand steht zusätzlich in grafts). */
+export const determinations = pgTable(
+  'determinations',
+  {
+    id: uuid('id').primaryKey(),
+    ...treeChildCols(),
+    graft_id: uuid('graft_id')
+      .notNull()
+      .references(() => grafts.id, { onDelete: 'cascade' }),
+    date: text('date').notNull(),
+    determined_by: text('determined_by'),
+    status: text('status').notNull().default('unbestimmt'),
+    variety_id: uuid('variety_id').references(() => varieties.id, { onDelete: 'set null' }),
+    method: text('method'),
+    sample_count: integer('sample_count'),
+    notes: text('notes'),
+    ...syncCols(),
+  },
+  (t) => [index('determinations_graft_idx').on(t.graft_id, t.date), index('determinations_owner_seq_idx').on(t.owner_id, t.server_seq)],
+);
+
+/**
+ * Geplante Pflegemaßnahmen für einen Baum oder eine ganze Fläche. owner_id =
+ * Eigentümer des Baums bzw. der Fläche; Rechte wie dort.
+ */
+export const tasks = pgTable(
+  'tasks',
+  {
+    id: uuid('id').primaryKey(),
+    owner_id: uuid('owner_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    tree_id: uuid('tree_id').references(() => trees.id, { onDelete: 'cascade' }),
+    meadow_id: uuid('meadow_id').references(() => meadows.id, { onDelete: 'cascade' }),
+    created_by: uuid('created_by'),
+    user_name: text('user_name'),
+    type: text('type').notNull(),
+    due: text('due').notNull(),
+    notes: text('notes'),
+    done_at: text('done_at'),
+    done_log_id: uuid('done_log_id').references(() => logs.id, { onDelete: 'set null' }),
+    ...syncCols(),
+  },
+  (t) => [
+    index('tasks_tree_idx').on(t.tree_id),
+    index('tasks_meadow_idx').on(t.meadow_id),
+    index('tasks_owner_seq_idx').on(t.owner_id, t.server_seq),
+  ],
 );
 
 export const photos = pgTable(
@@ -282,5 +374,7 @@ export type VarietyRow = typeof varieties.$inferSelect;
 export type GraftRow = typeof grafts.$inferSelect;
 export type LogRow = typeof logs.$inferSelect;
 export type PhotoRow = typeof photos.$inferSelect;
+export type DeterminationRow = typeof determinations.$inferSelect;
+export type TaskRow = typeof tasks.$inferSelect;
 export type ShareRow = typeof shares.$inferSelect;
 

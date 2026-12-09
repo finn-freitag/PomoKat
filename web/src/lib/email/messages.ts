@@ -21,9 +21,9 @@ export function verifyEmail(u: Who, link: string, c: Ctx): EmailContent {
       {
         type: 'list',
         items: [
-          'Wiesen auf dem Luftbild einzeichnen und Bäume setzen',
+          'Flächen auf dem Luftbild einzeichnen und Bäume setzen',
           'Sorten bestimmen, Schnitt, Pflege und Ertrag erfassen',
-          'QR-Plaketten für Bäume und Wiesen drucken',
+          'QR-Plaketten für Bäume und Flächen drucken',
           'Mit der PomoKat-App auch offline auf der Wiese arbeiten – alles wird synchronisiert',
         ],
       },
@@ -46,6 +46,40 @@ export function changedEmailVerify(u: Who, link: string, c: Ctx): EmailContent {
       { type: 'note', text: 'Der Link ist 72 Stunden gültig. Du hast das nicht veranlasst? Dann ignoriere diese E-Mail.' },
     ],
     reason: `Du erhältst diese E-Mail, weil diese Adresse für ein Konto bei ${c.instanceName} eingetragen wurde.`,
+  };
+}
+
+/** Hinweis an die bisherige Adresse, wenn eine neue eingetragen wurde. */
+export function emailChangeRequestedEmail(u: Who, newEmail: string, c: Ctx): EmailContent {
+  return {
+    subject: `${c.instanceName}: Änderung deiner E-Mail-Adresse`,
+    preheader: 'Für dein Konto wurde eine neue E-Mail-Adresse eingetragen.',
+    heading: 'E-Mail-Adresse wird geändert',
+    greeting: `Hallo ${u.display_name},`,
+    blocks: [
+      { type: 'p', text: `für dein Konto @${u.username} wurde die neue E-Mail-Adresse ${newEmail} eingetragen. Sie wird erst übernommen, wenn sie über den Link in der Mail an die neue Adresse bestätigt wird – bis dahin bleibt diese Adresse aktiv.` },
+      { type: 'p', text: 'Warst du das? Dann ist alles in Ordnung und du musst nichts weiter tun.' },
+      { type: 'note', text: `Warst du das nicht, ändere bitte sofort dein Passwort (dabei werden alle Geräte abgemeldet) und trage in den Einstellungen wieder diese Adresse ein. Bei Fragen wende dich an die Betreiber von ${c.instanceName}.` },
+      { type: 'button', label: 'Zur Anmeldung', url: `${c.baseUrl}/login` },
+    ],
+    reason: `Du erhältst diese Sicherheitsbenachrichtigung zu deinem Konto bei ${c.instanceName}.`,
+  };
+}
+
+/** Registrierung mit einer Adresse, für die es schon ein Konto gibt. */
+export function accountExistsEmail(u: Who, c: Ctx): EmailContent {
+  return {
+    subject: `${c.instanceName}: Du hast bereits ein Konto`,
+    preheader: 'Mit dieser E-Mail-Adresse gibt es schon ein Konto.',
+    heading: 'Du hast bereits ein Konto',
+    greeting: `Hallo ${u.display_name},`,
+    blocks: [
+      { type: 'p', text: `gerade wurde versucht, mit dieser E-Mail-Adresse ein neues Konto bei ${c.instanceName} anzulegen. Es gibt aber schon dein Konto @${u.username}.` },
+      { type: 'p', text: 'Falls du dein Passwort vergessen hast, kannst du über die Anmeldeseite ein neues festlegen.' },
+      { type: 'button', label: 'Passwort vergessen?', url: `${c.baseUrl}/forgot` },
+      { type: 'note', text: 'Du hast nichts angefordert? Dann kannst du diese E-Mail ignorieren – an deinem Konto ändert sich nichts.' },
+    ],
+    reason: `Du erhältst diese E-Mail, weil mit dieser Adresse eine Registrierung bei ${c.instanceName} versucht wurde.`,
   };
 }
 

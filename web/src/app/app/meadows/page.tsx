@@ -22,7 +22,7 @@ export default async function MeadowsPage() {
       {!meadows.length ? (
         <div className="card center stack">
           <Icon name="vector-polygon" size={48} color="var(--muted)" />
-          <p>Noch keine Flächen. Zeichne deine erste Wiese auf der Karte.</p>
+          <p>Noch keine Flächen. Zeichne deine erste Fläche auf der Karte.</p>
         </div>
       ) : (
         <ul className="list">

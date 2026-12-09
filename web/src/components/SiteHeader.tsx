@@ -13,6 +13,7 @@ export async function SiteHeader() {
     { href: '/app/trees', label: t('nav.trees'), icon: 'tree-outline' },
     { href: '/app/meadows', label: t('nav.meadows'), icon: 'vector-polygon' },
     { href: '/app/stats', label: t('nav.stats'), icon: 'chart-bar' },
+    { href: '/app/tasks', label: t('nav.tasks'), icon: 'calendar-clock' },
     { href: '/app/work', label: t('nav.work'), icon: 'clock-outline' },
     { href: '/app/plaques', label: t('nav.plaques'), icon: 'qrcode' },
     { href: '/app/shares', label: t('nav.shares'), icon: 'account-multiple-outline' },

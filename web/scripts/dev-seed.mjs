@@ -7,6 +7,11 @@
 import { hash } from '@node-rs/argon2';
 import postgres from 'postgres';
 
+if (process.env.NODE_ENV === 'production') {
+  console.error('dev-seed ist nur für die Entwicklung (legt Konten mit bekannten Passwörtern an).');
+  process.exit(1);
+}
+
 const sql = postgres(process.env.DATABASE_URL ?? 'postgres://pomokat@127.0.0.1:54329/pomokat', { max: 1, onnotice: () => {} });
 const users = [
   { email: 'anna@example.test', username: 'anna', name: 'Anna Apfel', pw: 'testpasswort-123', role: 'admin' },

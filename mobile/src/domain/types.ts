@@ -1,6 +1,8 @@
 import type {
   AccessRole,
   CareLog as SharedCareLog,
+  CareTask as SharedCareTask,
+  Determination as SharedDetermination,
   DeterminationStatus,
   Graft as SharedGraft,
   Meadow as SharedMeadow,
@@ -15,7 +17,17 @@ import type {
  */
 export type {
   AccessRole,
+  BloomTime,
+  CareState,
+  DeterminationMethod,
+  HarvestUnit,
+  CrownForm,
+  Damages,
+  DamageType,
   DeterminationStatus,
+  HabitatFeature,
+  Species,
+  TreeStatus,
   LogType,
   PhotoKind,
   PositionVisibility,
@@ -30,9 +42,21 @@ type Ownership = { owner_id: string | null; owner_name: string | null; role: Acc
 
 export type Meadow = SharedMeadow & Ownership;
 export type Tree = SharedTree & Ownership;
-export type Variety = SharedVariety;
+/** owner_id: Konto der eigenen Sorte (null = lokal angelegt oder mitgeliefert). */
+export type Variety = SharedVariety & { owner_id?: string | null };
 export type Graft = SharedGraft & { user_name: string | null };
 export type CareLog = SharedCareLog & { user_name: string | null };
+export type Determination = SharedDetermination & { user_name: string | null; variety_name?: string | null };
+export type CareTask = SharedCareTask & { user_name: string | null; owner_id: string | null };
+
+/** Geplante Maßnahme mit Anzeige-Infos (Baum bzw. Fläche, Rolle). */
+export type TaskWithTarget = CareTask & {
+  tree_label: string | null;
+  tree_short_id: string | null;
+  meadow_name: string | null;
+  /** Rolle am Baum bzw. an der Fläche (null = lokal/eigen) */
+  role: AccessRole | null;
+};
 
 export type Photo = SharedPhoto & {
   uri: string; // lokale Datei ('' = nur in der Cloud)
@@ -43,6 +67,8 @@ export type Photo = SharedPhoto & {
 
 export type GraftWithVariety = Graft & {
   variety_name: string | null;
+  variety_species: string | null;
+  variety_notes: string | null;
   ripening_month: number | null;
   taste: string | null;
 };
@@ -52,6 +78,7 @@ export type TreeSummary = Tree & {
   meadow_name: string | null;
   meadow_self_pick: number | null;
   varieties: string | null; // kommasepariert
+  variety_synonyms: string | null; // Synonyme der Sorten (für die Suche)
   worst_status: DeterminationStatus | null;
   graft_count: number;
   ripening_months: number[];

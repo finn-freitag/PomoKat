@@ -1,11 +1,11 @@
 import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Platform, StyleSheet, Text, View } from 'react-native';
+import { Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { StatusBadge } from '@/components/domain';
 import { Button, FabButton, Icon, Row, T } from '@/components/ui';
-import { createMeadow, createTree, getSettings, listMeadows, listTreeSummaries, setSetting, updateMeadow, updateTree } from '@/db/repo';
+import { createMeadow, createTree, getSettings, listMeadows, listTreeSummaries, moveTree, setSetting, updateMeadow } from '@/db/repo';
 import { distance, polygonArea, formatArea, type LatLng } from '@/lib/geo';
 import { relativeFromNow } from '@/lib/date';
 import { useData } from '@/lib/store';
@@ -14,6 +14,8 @@ import { resolveTileSource } from '@/map/tileSources';
 import type { MapHandle, MapMode, MapViewState } from '@/map/types';
 import { averagedFix, useLivePosition, type Fix } from '@/services/location';
 import { colors, font, radius, space } from '@/theme';
+import { speciesDef } from '@/domain/constants';
+import { matchesTreeFilter, speciesFilterOptions, type SpeciesFilter } from '@pomokat/shared';
 
 const GPS_AVG_MS = 8000;
 
@@ -36,6 +38,10 @@ export default function MapScreen() {
   const [editMeadowId, setEditMeadowId] = useState<string | null>(null);
   const [placeTreeId, setPlaceTreeId] = useState<string | null>(null);
   const [view, setView] = useState<MapViewState | null>(null);
+  // Obstart-Filter (Tipp auf die Kopfzeile wechselt); abgegangene Bäume sind ausgeblendet
+  const [species, setSpecies] = useState<SpeciesFilter>('all');
+  const speciesOptions = useMemo(() => speciesFilterOptions(trees), [trees]);
+  const visibleTrees = useMemo(() => trees.filter((t) => t.id === selectedId || matchesTreeFilter(t, { species })), [trees, species, selectedId]);
   const [gps, setGps] = useState<{ running: boolean; samples: number; last?: Fix; result?: Fix } | null>(null);
   const gpsCancel = useRef(false);
 
@@ -53,8 +59,8 @@ export default function MapScreen() {
   }, [settings?.lastMapView !== undefined]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const mapTrees = useMemo(
-    () => trees.filter((t) => t.lat != null && t.lng != null && t.id !== placeTreeId).map((t) => ({ id: t.id, lat: t.lat!, lng: t.lng!, label: t.label, status: t.worst_status, pick: t.pick_allowed, selected: t.id === selectedId })),
-    [trees, selectedId, placeTreeId],
+    () => visibleTrees.filter((t) => t.lat != null && t.lng != null && t.id !== placeTreeId).map((t) => ({ id: t.id, lat: t.lat!, lng: t.lng!, label: t.label, status: t.worst_status, pick: t.pick_allowed, selected: t.id === selectedId })),
+    [visibleTrees, selectedId, placeTreeId],
   );
   const mapMeadows = useMemo(
     () => meadows.filter((m) => m.id !== editMeadowId || mode !== 'draw').map((m) => ({ id: m.id, name: m.name, color: m.color, polygon: m.polygon })),
@@ -163,7 +169,8 @@ export default function MapScreen() {
       gps_accuracy: fromGps ? Math.round(gps!.result!.accuracy * 10) / 10 : null,
     };
     if (placeTreeId) {
-      await updateTree(placeTreeId, pos);
+      // Position ändern und die Fläche neu bestimmen (liegt der Punkt in einer eigenen/bearbeitbaren Fläche)
+      await moveTree(placeTreeId, pos);
       const id = placeTreeId;
       resetMode();
       router.navigate(`/tree/${id}`);
@@ -230,12 +237,22 @@ export default function MapScreen() {
       {/* Kopfzeile mit Hinweis je Modus */}
       <View style={[styles.topBar, { paddingTop: insets.top + space.sm }]} pointerEvents="box-none">
         {mode === 'view' ? (
-          <View style={styles.pill}>
-            <Icon name="tree" size={22} color={colors.primary} />
+          <Pressable
+            style={styles.pill}
+            disabled={!speciesOptions.length}
+            accessibilityRole="button"
+            accessibilityLabel="Obstart filtern"
+            onPress={() => {
+              const all: SpeciesFilter[] = ['all', ...speciesOptions];
+              setSpecies(all[(all.indexOf(species) + 1) % all.length]);
+            }}>
+            <Icon name={species === 'all' ? 'tree' : speciesDef(species).icon} size={22} color={colors.primary} />
             <Text style={styles.pillText}>
-              {trees.length} Bäume · {meadows.length} Flächen
+              {species === 'all' ? '' : `${speciesDef(species).plural}: `}
+              {visibleTrees.length} Bäume · {meadows.length} Flächen
             </Text>
-          </View>
+            {speciesOptions.length ? <Icon name="filter-variant" size={20} color={colors.textMuted} /> : null}
+          </Pressable>
         ) : (
           <View style={[styles.hintBox]}>
             <Text style={styles.hintTitle}>{mode === 'place' ? (placeTreeId ? 'Baumposition korrigieren' : 'Baum setzen') : editMeadowId ? 'Umriss bearbeiten' : 'Fläche zeichnen'}</Text>

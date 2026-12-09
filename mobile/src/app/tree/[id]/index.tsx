@@ -7,14 +7,34 @@ import { BoniturPicker, LastActivity, PhotoThumb, StatusBadge, YieldChart } from
 import { Sheet } from '@/components/Sheet';
 import { useToast } from '@/components/Toast';
 import { ActionTile, Badge, Button, Card, ChoiceGroup, confirmDestructive, Field, Icon, Input, KeyValue, NumberStepper, Row, Screen, SectionTitle, T } from '@/components/ui';
-import { addLog, deleteLogs, getSettings, updateLog, getTreeSummary, listGrafts, listLogs, listPhotos, yieldHistory } from '@/db/repo';
-import { BONITUR, LOG_TYPES, logTypeDef, PHOTO_KINDS, photoKindLabel, STATUS, stemFormLabel } from '@/domain/constants';
-import { canEdit, type CareLog, type LogType, type PhotoKind } from '@/domain/types';
+import { addLog, authorWithSelf, deleteLogs, getSettings, updateLog, getTreeSummary, listGrafts, listLogs, listPhotos, listTasks, pollinationTrees, yieldHistory } from '@/db/repo';
+import { TaskList } from '@/components/TaskList';
+import { BONITUR, crownFormLabel, formatHarvest, formatPlantingYear, HARVEST_UNITS, harvestToKg, harvestUnitDef, LOG_TYPES, logTypeDef, PHOTO_KINDS, photoKindLabel, speciesDef, statusDef, stemFormLabel, treeStatusDef } from '@/domain/constants';
+import { ConditionView } from '@/components/TreeCondition';
+import { canEdit, type CareLog, type HarvestUnit, type LogType, type PhotoKind } from '@/domain/types';
 import { formatDate, MONTHS, parseGermanDate, todayIso } from '@/lib/date';
 import { goToMap } from '@/lib/nav';
+import { backdatedYieldDate, pollinationHint, pollinationWarnings } from '@pomokat/shared';
 import { useData } from '@/lib/store';
 import { askPhotoSource, capturePhoto } from '@/services/photos';
 import { colors, font, radius, space } from '@/theme';
+
+/** Gelöschten Eintrag als neuen Eintrag (neue ID) wiederherstellen. */
+function restoreLogAsNew(log: CareLog) {
+  return addLog({
+    tree_id: log.tree_id,
+    graft_id: log.graft_id,
+    type: log.type,
+    date: log.date,
+    bonitur: log.bonitur,
+    kg: log.kg,
+    amount: log.amount,
+    unit: log.unit,
+    duration_min: log.duration_min,
+    notes: log.notes,
+    author: log.author,
+  });
+}
 
 export default function TreeScreen() {
   const { id, isNew } = useLocalSearchParams<{ id: string; isNew?: string }>();
@@ -25,6 +45,9 @@ export default function TreeScreen() {
   const { data: photos = [] } = useData(() => listPhotos(id), [id]);
   const { data: yields = [] } = useData(() => yieldHistory(id), [id]);
   const { data: settings } = useData(getSettings);
+  const { data: tasks = [] } = useData(() => listTasks({ treeId: id }), [id]);
+  const { data: polTrees = [] } = useData(pollinationTrees);
+  const pollination = pollinationWarnings(polTrees).find((w) => w.tree_id === id);
 
   const [yieldOpen, setYieldOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -40,19 +63,21 @@ export default function TreeScreen() {
     );
   }
 
-  const author = settings?.userName || null;
+  // Mit Cloud-Konto setzt der Server den eigenen Namen (user_name) – sonst doppelt gezählt
+  const author = settings ? authorWithSelf(settings, null) : null;
 
   async function quickLog(type: LogType) {
     const logId = await addLog({ tree_id: id, type, date: todayIso(), author });
     toast({ message: `${logTypeDef(type).label} gespeichert`, actionLabel: 'Rückgängig', onAction: () => deleteLogs([logId]) });
   }
 
-  async function saveYield(bonitur: number | null, kg: number | null, year: number) {
-    // Nachgetragene Vorjahre werden auf den 1. Oktober datiert
-    const date = year === new Date().getFullYear() ? todayIso() : `${year}-10-01`;
-    const logId = await addLog({ tree_id: id, type: 'ertrag', date, bonitur, kg, author });
+  async function saveYield(bonitur: number | null, amount: number | null, unit: HarvestUnit, year: number) {
+    // Nachgetragene Vorjahre bekommen ein einheitliches Datum (App und Web)
+    const date = year === new Date().getFullYear() ? todayIso() : backdatedYieldDate(year);
+    const kg = harvestToKg(amount, unit);
+    const logId = await addLog({ tree_id: id, type: 'ertrag', date, bonitur, kg, amount, unit: amount != null ? unit : null, author });
     setYieldOpen(false);
-    const parts = [bonitur != null ? `Behang ${bonitur}` : null, kg != null ? `${kg} kg` : null, String(year)].filter(Boolean).join(', ');
+    const parts = [bonitur != null ? `Behang ${bonitur}` : null, amount != null ? formatHarvest({ kg, amount, unit }) : null, String(year)].filter(Boolean).join(', ');
     toast({ message: `Ertrag gespeichert (${parts})`, actionLabel: 'Rückgängig', onAction: () => deleteLogs([logId]) });
   }
 
@@ -97,7 +122,16 @@ export default function TreeScreen() {
           {tree.varieties || 'Sorte noch nicht erfasst'}
         </T>
         <Row wrap gap={space.sm}>
+          <Badge label={speciesDef(tree.species).label} color={colors.text} bg={colors.surfaceAlt} icon={speciesDef(tree.species).icon} />
           <StatusBadge status={tree.worst_status} />
+          {tree.tree_status !== 'lebend' ? (
+            <Badge
+              label={`${treeStatusDef(tree.tree_status).label}${tree.status_date ? ` (${tree.status_date.slice(0, 4)})` : ''}`}
+              color={treeStatusDef(tree.tree_status).gone ? colors.textMuted : colors.warn}
+              bg={treeStatusDef(tree.tree_status).gone ? colors.surfaceAlt : colors.warnSoft}
+              icon={treeStatusDef(tree.tree_status).gone ? 'grave-stone' : 'alert-outline'}
+            />
+          ) : null}
           {tree.ripening_months.length ? <T muted size={font.small}>Pflückreife: {[...new Set(tree.ripening_months)].map((m) => MONTHS[m - 1]).join(', ')}</T> : null}
         </Row>
         <LastActivity label="Letzter Schnitt" date={tree.last_cut} />
@@ -107,11 +141,23 @@ export default function TreeScreen() {
         {tree.pick_allowed ? <Badge label="Selbstpflücken erlaubt" color={colors.accent} bg={colors.accentSoft} icon="hand-heart-outline" /> : null}
       </View>
 
-      {isNew && !grafts.length ? (
+      {isNew && !grafts.length && editable ? (
         <Card style={{ backgroundColor: colors.primarySoft, borderColor: colors.primary }}>
           <T bold>Baum angelegt ✓</T>
           <T>Als Nächstes die Sorte erfassen – auch „unbestimmt“ ist ein gültiger Status.</T>
           <Button title="Sorte erfassen" icon="food-apple-outline" onPress={() => router.push(`/tree/${id}/variety/new`)} />
+        </Card>
+      ) : null}
+
+      {pollination ? (
+        <Card style={{ backgroundColor: colors.warnSoft, borderColor: colors.warn }}>
+          <Row>
+            <Icon name="bee-flower" color={colors.warn} />
+            <T bold style={{ flex: 1, color: colors.warn }}>
+              Befruchter-Hinweis
+            </T>
+          </Row>
+          <T size={font.small}>{pollinationHint(pollination)}</T>
         </Card>
       ) : null}
 
@@ -123,7 +169,7 @@ export default function TreeScreen() {
         {LOG_TYPES.filter((l) => l.quick).map((l) => (
           <ActionTile key={l.value} icon={l.icon} label={l.short} sub="heute" onPress={() => quickLog(l.value)} />
         ))}
-        <ActionTile icon="basket-outline" label="Ertrag" sub={lastYear ? `${lastYear.year}: ${lastYear.bonitur ?? '–'}` : 'Bonitur 0–5'} onPress={() => setYieldOpen(true)} tone="primary" />
+        <ActionTile icon="basket-outline" label="Ernte" sub={lastYear ? `${lastYear.year}: ${lastYear.bonitur ?? '–'}` : 'Bonitur 0–5'} onPress={() => setYieldOpen(true)} tone="primary" />
         <ActionTile icon="camera" label="Foto" sub="vorher / nachher …" onPress={() => setPhotoOpen(true)} tone="primary" />
       </View>
       <Button title="Andere Maßnahme / mit Notiz" icon="playlist-plus" variant="secondary" onPress={() => setMoreOpen(true)} />
@@ -131,12 +177,12 @@ export default function TreeScreen() {
       ) : null}
 
       {/* Sorten */}
-      <SectionTitle right={<Button title="Sorte" icon="plus" variant="ghost" compact onPress={() => router.push(`/tree/${id}/variety/new`)} />}>
+      <SectionTitle right={editable ? <Button title="Sorte" icon="plus" variant="ghost" compact onPress={() => router.push(`/tree/${id}/variety/new`)} /> : null}>
         Sorten {grafts.length > 1 ? `(${grafts.length} – Mehrsortenbaum)` : ''}
       </SectionTitle>
       {grafts.length === 0 ? <T muted>Noch keine Sorte erfasst.</T> : null}
       {grafts.map((g) => {
-        const s = STATUS[g.status];
+        const s = statusDef(g.status);
         return (
           <Card key={g.id} onPress={() => router.push(`/tree/${id}/variety/${g.id}`)} style={{ borderLeftWidth: 6, borderLeftColor: s.color }}>
             <Row style={{ justifyContent: 'space-between' }}>
@@ -154,6 +200,9 @@ export default function TreeScreen() {
           </Card>
         );
       })}
+
+      {/* Pflegeplanung */}
+      <TaskList tasks={tasks} treeId={id} canAdd={editable} emptyText="Keine geplanten Maßnahmen für diesen Baum." />
 
       {/* Ertrag */}
       <SectionTitle>Ertrag & Alternanz</SectionTitle>
@@ -176,10 +225,12 @@ export default function TreeScreen() {
       )}
 
       {/* Profil */}
-      <SectionTitle right={<Button title="Bearbeiten" icon="pencil" variant="ghost" compact onPress={() => router.push(`/tree/${id}/edit`)} />}>Profil</SectionTitle>
+      <SectionTitle right={editable ? <Button title="Bearbeiten" icon="pencil" variant="ghost" compact onPress={() => router.push(`/tree/${id}/edit`)} /> : null}>Profil</SectionTitle>
       <Card>
-        <KeyValue k="Pflanzjahr" v={tree.planting_year ? String(tree.planting_year) : '–'} />
+        <KeyValue k="Obstart" v={speciesDef(tree.species).label} />
+        <KeyValue k="Pflanzjahr" v={formatPlantingYear(tree.planting_year, tree.planting_year_estimated)} />
         <KeyValue k="Stammform" v={stemFormLabel(tree.stem_form)} />
+        {tree.crown_form ? <KeyValue k="Kronenform" v={crownFormLabel(tree.crown_form)} /> : null}
         <KeyValue k="Unterlage" v={tree.rootstock || '–'} />
         <KeyValue
           k="Position"
@@ -196,15 +247,22 @@ export default function TreeScreen() {
           {tree.lat != null ? (
             <Button title="Auf Karte" icon="map-marker" variant="secondary" compact onPress={() => goToMap({ focusTree: id })} style={{ flex: 1 }} />
           ) : null}
-          <Button
-            title={tree.lat == null ? 'Position setzen' : 'Position korrigieren'}
-            icon="crosshairs"
-            variant="secondary"
-            compact
-            onPress={() => goToMap({ placeTree: id })}
-            style={{ flex: 1 }}
-          />
+          {editable ? (
+            <Button
+              title={tree.lat == null ? 'Position setzen' : 'Position korrigieren'}
+              icon="crosshairs"
+              variant="secondary"
+              compact
+              onPress={() => goToMap({ placeTree: id })}
+              style={{ flex: 1 }}
+            />
+          ) : null}
         </Row>
+      </Card>
+
+      <SectionTitle right={editable ? <Button title="Bearbeiten" icon="pencil" variant="ghost" compact onPress={() => router.push(`/tree/${id}/edit`)} /> : null}>Zustand & Kataster</SectionTitle>
+      <Card>
+        <ConditionView tree={tree} />
       </Card>
 
       {/* Verlauf */}
@@ -217,8 +275,8 @@ export default function TreeScreen() {
             key={l.id}
             onPress={() => editable && setEditLog(l)}
             style={({ pressed }) => [styles.logRow, pressed && { opacity: 0.7 }]}
-            accessibilityRole="button"
-            accessibilityHint="Tippen zum Bearbeiten oder Löschen">
+            accessibilityRole={editable ? 'button' : undefined}
+            accessibilityHint={editable ? 'Tippen zum Bearbeiten oder Löschen' : undefined}>
             <View style={styles.logIcon}>
               <Icon name={def.icon} size={24} color={colors.primary} />
             </View>
@@ -226,7 +284,7 @@ export default function TreeScreen() {
               <T bold>
                 {def.label}
                 {l.bonitur != null ? ` · Behang ${l.bonitur} (${BONITUR[l.bonitur]?.label})` : ''}
-                {l.kg != null ? ` · ${l.kg} kg` : ''}
+                {l.kg != null || l.amount != null ? ` · ${formatHarvest(l)}` : ''}
               </T>
               <T muted size={font.small}>
                 {formatDate(l.date)}
@@ -235,11 +293,11 @@ export default function TreeScreen() {
               </T>
               {l.notes ? <T size={font.small}>{l.notes}</T> : null}
             </View>
-            <Icon name="pencil-outline" size={22} color={colors.textMuted} />
+            {editable ? <Icon name="pencil-outline" size={22} color={colors.textMuted} /> : null}
           </Pressable>
         );
       })}
-      {logs.length ? (
+      {logs.length && editable ? (
         <T muted size={13}>
           Auf einen Eintrag tippen, um ihn zu bearbeiten oder zu löschen.
         </T>
@@ -275,7 +333,9 @@ export default function TreeScreen() {
           confirmDestructive('Eintrag löschen?', `${logTypeDef(log.type).label} vom ${formatDate(log.date)}`, 'Löschen', async () => {
             await deleteLogs([log.id]);
             setEditLog(null);
-            toast({ message: 'Eintrag gelöscht', actionLabel: 'Rückgängig', onAction: () => updateLog(log.id, { deleted_at: null }) });
+            // Rückgängig als Neuanlage: Eine bereits synchronisierte Löschung lässt sich in der Cloud
+            // nicht zurücknehmen (Löschung hat Vorrang), ein neuer Eintrag aber schon.
+            toast({ message: 'Eintrag gelöscht', actionLabel: 'Rückgängig', onAction: () => restoreLogAsNew(log) });
           });
         }}
       />
@@ -283,25 +343,29 @@ export default function TreeScreen() {
   );
 }
 
-function YieldSheet({ visible, onClose, onSave }: { visible: boolean; onClose: () => void; onSave: (bonitur: number | null, kg: number | null, year: number) => void }) {
+function YieldSheet({ visible, onClose, onSave }: { visible: boolean; onClose: () => void; onSave: (bonitur: number | null, amount: number | null, unit: HarvestUnit, year: number) => void }) {
   const thisYear = new Date().getFullYear();
   const [kg, setKg] = useState<number | null>(null);
+  const [unit, setUnit] = useState<HarvestUnit>('kg');
   const [showKg, setShowKg] = useState(false);
   const [year, setYear] = useState(thisYear);
+  const u = harvestUnitDef(unit);
   return (
-    <Sheet visible={visible} onClose={onClose} title="Ertrag erfassen">
+    <Sheet visible={visible} onClose={onClose} title="Ernte / Behang erfassen">
       <ScrollView horizontal showsHorizontalScrollIndicator={false}>
         <ChoiceGroup options={Array.from({ length: 6 }, (_, i) => thisYear - i).map((y) => ({ value: y, label: String(y) }))} value={year} onChange={(v) => v && setYear(v)} />
       </ScrollView>
       <T muted>Behang einschätzen – ein Tipp speichert.</T>
-      <BoniturPicker onPick={(b) => onSave(b, showKg ? kg : null, year)} />
+      <BoniturPicker onPick={(b) => onSave(b, showKg ? kg : null, unit, year)} />
       {showKg ? (
-        <Field label="Gewogen (optional)">
-          <NumberStepper value={kg} onChange={setKg} step={5} min={0} placeholder="kg" suffix="kg" />
-          <Button title="Nur kg speichern" variant="secondary" onPress={() => onSave(null, kg, year)} disabled={kg == null} />
+        <Field label="Erntemenge (optional)" hint={u.value !== 'kg' ? `${u.hint} – wird für die Auswertung in kg umgerechnet` : undefined}>
+          <ChoiceGroup options={HARVEST_UNITS.map((h) => ({ value: h.value, label: h.label }))} value={unit} onChange={(v) => v && setUnit(v)} />
+          <NumberStepper value={kg} onChange={setKg} step={u.value === 'kg' ? 5 : 1} min={0} placeholder="Menge" suffix={u.short} />
+          {kg != null && unit !== 'kg' ? <T muted size={font.small}>{formatHarvest({ kg: harvestToKg(kg, unit), amount: kg, unit })}</T> : null}
+          <Button title="Nur Menge speichern" variant="secondary" onPress={() => onSave(null, kg, unit, year)} disabled={kg == null} />
         </Field>
       ) : (
-        <Button title="Zusätzlich kg eintragen" icon="scale" variant="ghost" onPress={() => setShowKg(true)} />
+        <Button title="Zusätzlich Erntemenge eintragen" icon="scale" variant="ghost" onPress={() => setShowKg(true)} />
       )}
     </Sheet>
   );
@@ -311,18 +375,18 @@ function PhotoKindSheet({ visible, onClose, onPick }: { visible: boolean; onClos
   return (
     <Sheet visible={visible} onClose={onClose} title="Was wird fotografiert?">
       <View style={styles.tiles}>
-        {PHOTO_KINDS.filter((k) => !['frucht', 'kelch', 'stiel'].includes(k.value)).map((k) => (
+        {PHOTO_KINDS.filter((k) => !k.determination).map((k) => (
           <ActionTile key={k.value} icon={k.icon} label={k.label} onPress={() => onPick(k.value)} tone={k.value === 'nachher' ? 'primary' : 'default'} />
         ))}
       </View>
       <T muted size={font.small}>
-        Frucht-, Kelch- und Stielfotos zur Sortenbestimmung findest du direkt bei der jeweiligen Sorte.
+        Bestimmungsfotos (Frucht, Längs- und Querschnitt, Kelch, Stiel, Blüte, Blatt, Habitus) findest du direkt bei der jeweiligen Sorte.
       </T>
     </Sheet>
   );
 }
 
-type LogDraft = { type: LogType; date: string; notes: string | null; duration_min: number | null; bonitur: number | null; kg: number | null };
+type LogDraft = { type: LogType; date: string; notes: string | null; duration_min: number | null; bonitur: number | null; kg: number | null; amount: number | null; unit: HarvestUnit | null };
 
 /** Anlegen („Andere Maßnahme“) und Bearbeiten/Löschen bestehender Verlaufseinträge. */
 function LogSheet({
@@ -344,7 +408,9 @@ function LogSheet({
   const [notes, setNotes] = useState(initial?.notes ?? '');
   const [duration, setDuration] = useState<number | null>(initial?.duration_min ?? null);
   const [bonitur, setBonitur] = useState<number | null>(initial?.bonitur ?? null);
-  const [kg, setKg] = useState<number | null>(initial?.kg ?? null);
+  // Menge in der gewählten Einheit (ohne Einheit: kg)
+  const [unit, setUnit] = useState<HarvestUnit>((initial?.unit as HarvestUnit) ?? 'kg');
+  const [kg, setKg] = useState<number | null>(initial?.unit ? (initial.amount ?? null) : (initial?.kg ?? null));
   const date = dateText.trim() ? parseGermanDate(dateText) : todayIso();
   const isYield = type === 'ertrag';
   const types = LOG_TYPES.filter((l) => editing || l.value !== 'ertrag');
@@ -362,8 +428,9 @@ function LogSheet({
           <Field label="Behang (Bonitur)">
             <BoniturPicker value={bonitur} onPick={(b) => setBonitur(bonitur === b ? null : b)} />
           </Field>
-          <Field label="Gewicht (optional)">
-            <NumberStepper value={kg} onChange={setKg} step={5} min={0} placeholder="–" suffix="kg" />
+          <Field label="Erntemenge (optional)" hint={unit !== 'kg' ? harvestUnitDef(unit).hint : undefined}>
+            <ChoiceGroup options={HARVEST_UNITS.map((h) => ({ value: h.value, label: h.label }))} value={unit} onChange={(v) => v && setUnit(v)} />
+            <NumberStepper value={kg} onChange={setKg} step={unit === 'kg' ? 5 : 1} min={0} placeholder="–" suffix={harvestUnitDef(unit).short} />
           </Field>
         </>
       ) : (
@@ -387,7 +454,9 @@ function LogSheet({
             notes: notes.trim() || null,
             duration_min: isYield ? null : duration,
             bonitur: isYield ? bonitur : null,
-            kg: isYield ? kg : null,
+            kg: isYield ? harvestToKg(kg, unit) : null,
+            amount: isYield && unit !== 'kg' ? kg : null,
+            unit: isYield && unit !== 'kg' ? unit : null,
           })
         }
       />

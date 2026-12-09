@@ -4,15 +4,18 @@ import { FlatList, ScrollView, View } from 'react-native';
 
 import { TreeRow } from '@/components/domain';
 import { Button, Chip, EmptyState, Input, Row, T } from '@/components/ui';
-import { createTree, listTreeSummaries } from '@/db/repo';
+import { createTree, listTasks, listTreeSummaries } from '@/db/repo';
 import type { TreeSummary } from '@/domain/types';
 import { MONTHS_SHORT } from '@/lib/date';
+import { isGoneStatus, matchesSearch, matchesTreeFilter, speciesFilterOptions, taskCounts, type SpeciesFilter } from '@pomokat/shared';
+import { speciesDef } from '@/domain/constants';
 import { useData } from '@/lib/store';
 import { colors, font, space } from '@/theme';
 
-type Filter = 'all' | 'undetermined' | 'notCut3' | 'noPosition' | 'noVariety' | 'selfPick' | 'shared';
+type Filter = 'all' | 'undetermined' | 'notCut3' | 'noPosition' | 'noVariety' | 'selfPick' | 'shared' | 'damaged' | 'habitat' | 'replant';
 
-const FILTERS: { value: Filter; label: string; test: (t: TreeSummary) => boolean }[] = [
+/** `withGone`: Filter zeigt auch abgegangene Bäume (sonst nur mit „Abgegangene“). */
+const FILTERS: { value: Filter; label: string; test: (t: TreeSummary) => boolean; withGone?: boolean }[] = [
   { value: 'all', label: 'Alle', test: () => true },
   { value: 'undetermined', label: 'Bestimmung offen', test: (t) => t.worst_status === 'unbestimmt' || t.worst_status === 'verdacht' },
   {
@@ -24,24 +27,38 @@ const FILTERS: { value: Filter; label: string; test: (t: TreeSummary) => boolean
   { value: 'noPosition', label: 'Ohne Position', test: (t) => t.lat == null },
   { value: 'selfPick', label: 'Selbstpflücken', test: (t) => t.pick_allowed },
   { value: 'shared', label: 'Geteilt mit mir', test: (t) => t.role === 'read' || t.role === 'edit' },
+  { value: 'damaged', label: 'Mit Schäden', test: (t) => !!t.damages && Object.keys(t.damages).length > 0 },
+  { value: 'habitat', label: 'Habitatbäume', test: (t) => !!t.habitat?.length },
+  { value: 'replant', label: 'Nachpflanzung nötig', test: (t) => t.tree_status === 'abgaengig' || isGoneStatus(t.tree_status), withGone: true },
 ];
 
 export default function TreesScreen() {
   const { data: trees = [], loading } = useData(() => listTreeSummaries());
+  const { data: tasks = [] } = useData(() => listTasks());
+  const openTasks = taskCounts(tasks);
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [month, setMonth] = useState<number | null>(null);
+  const [species, setSpecies] = useState<SpeciesFilter>('all');
+  const [showGone, setShowGone] = useState(false);
+  const speciesOptions = useMemo(() => speciesFilterOptions(trees), [trees]);
+  const goneCount = useMemo(() => trees.filter((t) => isGoneStatus(t.tree_status)).length, [trees]);
 
   const shown = useMemo(() => {
     const f = FILTERS.find((x) => x.value === filter)!;
-    const s = q.trim().toLowerCase();
     return trees.filter(
       (t) =>
         f.test(t) &&
+        matchesTreeFilter(t, { species, showGone: showGone || f.withGone }) &&
         (month == null || t.ripening_months.includes(month)) &&
-        (!s || [t.label, t.varieties, t.meadow_name, t.short_id, t.notes].some((v) => v?.toLowerCase().includes(s))),
+        matchesSearch(q, t.label, t.varieties, t.variety_synonyms, t.meadow_name, t.short_id, t.notes, t.owner_name),
     );
-  }, [trees, q, filter, month]);
+  }, [trees, q, filter, month, species, showGone]);
+  // Hauptmonate plus alle vorkommenden Reifemonate (Sorten können 1–12 haben) und der aktive Monat
+  const monthChips = useMemo(
+    () => [...new Set([7, 8, 9, 10, 11, ...trees.flatMap((t) => t.ripening_months), ...(month ? [month] : [])])].filter((m) => m >= 1 && m <= 12).sort((a, b) => a - b),
+    [trees, month],
+  );
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -53,17 +70,34 @@ export default function TreesScreen() {
         ListHeaderComponent={
           <View style={{ gap: space.md, marginBottom: space.sm }}>
             <Input value={q} onChangeText={setQ} placeholder="Suchen: Nummer, Sorte, Fläche, ID …" autoCorrect={false} clearButtonMode="while-editing" />
+            {openTasks.overdue || openTasks.due ? (
+              <Button
+                title={`Pflegeplanung: ${[openTasks.overdue ? `${openTasks.overdue} überfällig` : null, openTasks.due ? `${openTasks.due} anstehend` : null].filter(Boolean).join(', ')}`}
+                icon="calendar-clock"
+                variant={openTasks.overdue ? 'accent' : 'secondary'}
+                onPress={() => router.push('/tasks')}
+              />
+            ) : null}
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
               {FILTERS.map((f) => (
                 <Chip key={f.value} label={f.label} selected={filter === f.value} onPress={() => setFilter(f.value)} />
               ))}
             </ScrollView>
+            {speciesOptions.length || goneCount ? (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
+                {speciesOptions.length ? <Chip label="Alle Obstarten" selected={species === 'all'} onPress={() => setSpecies('all')} /> : null}
+                {speciesOptions.map((sp) => (
+                  <Chip key={sp} label={speciesDef(sp).label} icon={speciesDef(sp).icon} selected={species === sp} onPress={() => setSpecies(species === sp ? 'all' : sp)} />
+                ))}
+                {goneCount ? <Chip label={`Abgegangene (${goneCount})`} icon="grave-stone" selected={showGone} onPress={() => setShowGone(!showGone)} color={colors.textMuted} /> : null}
+              </ScrollView>
+            ) : null}
             <View style={{ gap: space.xs }}>
               <T muted size={font.small}>
                 Pflückreife im Monat
               </T>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
-                {[7, 8, 9, 10, 11].map((m) => (
+                {monthChips.map((m) => (
                   <Chip key={m} label={MONTHS_SHORT[m - 1]} selected={month === m} onPress={() => setMonth(month === m ? null : m)} color={colors.accent} />
                 ))}
               </ScrollView>

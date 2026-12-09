@@ -40,4 +40,11 @@ export const font = {
 };
 
 /** Markerfarben nach Bestimmungsstatus (Karte in App und Web). */
-export const STATUS_MARKER_COLORS = { gesichert: colors.primary, verdacht: '#E0A100', unbestimmt: '#FFFFFF' } as const;
+export const STATUS_MARKER_COLORS = {
+  gesichert: colors.primary,
+  verdacht: '#E0A100',
+  unbestimmt: '#FFFFFF',
+  nicht_bestimmbar: '#8FA9C4',
+  saemling: '#8FA9C4',
+  unterlage: '#8FA9C4',
+} as const;

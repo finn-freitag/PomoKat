@@ -68,7 +68,7 @@ export function AdminMail({ users, smtp }: { users: U[]; smtp: boolean }) {
       {target === 'selected' ? (
         <div className="stack" style={{ gap: 8 }}>
           <div className="row">
-            <input className="input" style={{ maxWidth: 320 }} placeholder="Suchen (Name, Username, E-Mail)" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Konten filtern" />
+            <input className="input" style={{ maxWidth: 320 }} placeholder="Suchen (Name, Benutzername, E-Mail)" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Konten filtern" />
             <button type="button" className="btn secondary compact" onClick={() => setSel(new Set([...sel, ...shown.map((u) => u.id)]))}>
               Alle angezeigten wählen
             </button>
@@ -91,7 +91,7 @@ export function AdminMail({ users, smtp }: { users: U[]; smtp: boolean }) {
       ) : null}
 
       <Field label="Betreff" htmlFor="am-subject">
-        <input id="am-subject" className="input" maxLength={200} value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="z. B. Neue Funktion: Wiesen-Plaketten" />
+        <input id="am-subject" className="input" maxLength={200} value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="z. B. Neue Funktion: Flächen-Plaketten" />
       </Field>
       <Field label="Nachricht" htmlFor="am-body" hint="Markdown möglich: **fett**, _kursiv_, [Link](https://…), Listen mit „- “, Überschriften mit „## “. Platzhalter: {name} = Anzeigename, {username}. Anrede und Grußformel ergänzt die Vorlage automatisch.">
         <textarea id="am-body" className="input" rows={10} value={body} onChange={(e) => setBody(e.target.value)} placeholder={'es gibt Neuigkeiten …\n\n- Punkt 1\n- Punkt 2'} />

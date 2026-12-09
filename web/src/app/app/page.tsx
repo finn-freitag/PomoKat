@@ -37,6 +37,8 @@ export default async function Dashboard(props: PageProps<'/app'>) {
           meadow_name: t.meadow_name,
           owner_name: t.owner_name,
           shared: t.role !== 'owner',
+          species: t.species,
+          tree_status: t.tree_status,
         }))}
       />
     </div>

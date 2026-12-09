@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 
-import { isUuid } from '@pomokat/shared';
+import { isGoneStatus, isUuid } from '@pomokat/shared';
 import { requireUser } from '@/lib/auth/current';
 import { canEdit } from '@/lib/data/access';
 import { getMeadow, listTrees } from '@/lib/data/queries';
@@ -14,7 +14,8 @@ export default async function Page(props: PageProps<'/app/meadows/[id]/batch'>) 
   if (!isUuid(id)) notFound();
   const m = await getMeadow(user.id, id);
   if (!m || !canEdit(m.role)) notFound();
-  const trees = await listTrees(user.id, { meadowId: id });
+  // Abgegangene Bäume nicht für Sammel-Einsätze anbieten
+  const trees = (await listTrees(user.id, { meadowId: id })).filter((t) => !isGoneStatus(t.tree_status));
   return (
     <div className="container page" style={{ maxWidth: 860 }}>
       <h1>Sammel-Einsatz · {m.name}</h1>

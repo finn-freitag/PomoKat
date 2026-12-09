@@ -21,6 +21,8 @@ type Props = {
   markers?: MapMarker[];
   mode?: MapMode;
   drawStart?: LatLng[];
+  /** Erhöhen, um den Entwurf auf drawStart zurückzusetzen – auch wenn drawStart gleich bleibt. */
+  drawRevision?: number;
   /** Ändert sich der Schlüssel, wird erneut auf die Daten gezoomt. */
   fitKey?: string;
   className?: string;
@@ -69,6 +71,7 @@ export default function LeafletMap(props: Props) {
       map.on('zoomend', () => renderData());
       renderTiles();
       renderData();
+      renderDraft(false); // vorhandener Umriss (Bearbeiten), falls drawStart schon gesetzt ist
       fit();
     })();
     return () => {
@@ -121,7 +124,7 @@ export default function LeafletMap(props: Props) {
     }
     for (const t of p.trees) {
       const size = t.selected ? 40 : 32;
-      const fill = t.status ? STATUS_MARKER_COLORS[t.status] : '#FFFFFF';
+      const fill = (t.status && STATUS_MARKER_COLORS[t.status]) || '#FFFFFF';
       const textCol = t.status === 'gesichert' ? '#FFFFFF' : '#16130F';
       const html = `<div class="map-tree${t.status ? '' : ' nostatus'}${t.pick ? ' pick' : ''}" style="position:relative;width:${size}px;height:${size}px;background:${fill};color:${textCol};border-color:${t.selected ? '#B3261E' : '#16130F'}">${esc((t.label ?? '').slice(0, 4))}</div>`;
       const icon = L.divIcon({ className: 'map-tree-hit', html, iconSize: [48, 48], iconAnchor: [24, 24] });
@@ -195,9 +198,10 @@ export default function LeafletMap(props: Props) {
   const drawStartKey = JSON.stringify(props.drawStart ?? []);
   useEffect(() => {
     draft.current = props.mode === 'draw' ? [...(props.drawStart ?? [])] : [];
-    renderDraft(false);
+    // Zurücksetzen im Zeichenmodus melden, damit der Entwurf der Seite übereinstimmt
+    renderDraft(props.mode === 'draw');
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.mode, drawStartKey]);
+  }, [props.mode, drawStartKey, props.drawRevision]);
 
   return <div ref={el} className={`map ${props.className ?? ''}`} style={{ cursor: props.mode && props.mode !== 'view' ? 'crosshair' : undefined }} />;
 }

@@ -7,13 +7,13 @@ import { env } from '@/lib/env';
 import { latestApk } from '@/lib/releases';
 
 const FEATURES = [
-  { icon: 'map-outline', title: 'Flächen & Bäume auf dem Luftbild', text: 'Wiesen als Polygon zeichnen, Bäume per Fadenkreuz oder gemitteltem GPS verorten. Amtliche Orthophotos (z. B. NRW, Bayern) und Esri.' },
-  { icon: 'food-apple-outline', title: 'Sorten & Bestimmung', text: 'Mehrsortenbäume, Bestimmungsstatus „unbestimmt / Verdacht / gesichert“, Bestimmer, Begründung und Fotos von Frucht, Kelch und Stiel.' },
+  { icon: 'map-outline', title: 'Flächen & Bäume auf dem Luftbild', text: 'Flächen als Polygon zeichnen, Bäume per Fadenkreuz oder gemitteltem GPS verorten. Amtliche Orthophotos (z. B. NRW, Bayern) und Esri.' },
+  { icon: 'food-apple-outline', title: 'Sorten & Bestimmung', text: 'Mehrsortenbäume, Bestimmungsstatus „unbestimmt / vermutet / gesichert“, „nicht bestimmbar“, „Sämling“ und „Unterlage durchgewachsen“, Bestimmer, Begründung und Fotos von Frucht, Kelch und Stiel.' },
   { icon: 'content-cut', title: 'Pflege mit 2 Taps', text: 'Schnitt, Misteln, Wühlmausschutz und mehr direkt am Baum erfassen. Sammel-Einsätze für ganze Flächen mit Stunden und Beteiligten.' },
   { icon: 'chart-bar', title: 'Erträge & Alternanz', text: 'Behangsbonitur 0–5 und kg, Vorjahre nachtragbar. Auswertungen nach Sorte, Fläche und Baum.' },
-  { icon: 'qrcode', title: 'QR-Plaketten für Bäume und Wiesen', text: 'Alu-Schilder mit QR-Code und Sorte. Die Wiesen-Plakette führt zur Übersicht mit Karte, Sorten und Reifekalender – alles aktualisiert sich ohne neues Schild.' },
+  { icon: 'qrcode', title: 'QR-Plaketten für Bäume und Flächen', text: 'Alu-Schilder mit QR-Code und Sorte. Die Flächen-Plakette führt zur Übersicht mit Karte, Sorten und Reifekalender – alles aktualisiert sich ohne neues Schild.' },
   { icon: 'account-multiple-outline', title: 'Gemeinsam arbeiten', text: 'Flächen oder einzelne Bäume zum Lesen oder Bearbeiten freigeben – ideal für Vereine, Kommunen und Patenschaften.' },
-  { icon: 'hand-heart-outline', title: 'Selbstpflücken', text: 'Kennzeichnen, wo Äpfel kostenlos gepflückt werden dürfen – auf der Infoseite, der Karte und im Profil.' },
+  { icon: 'hand-heart-outline', title: 'Selbstpflücken', text: 'Kennzeichnen, wo Obst kostenlos gepflückt werden darf – auf der Infoseite, der Karte und im Profil.' },
   { icon: 'lock-outline', title: 'Privat als Standard', text: 'Du bestimmst pro Konto, Fläche und Baum, was öffentlich ist – Position auch nur ungefähr, gegen Vandalismus und Erntediebstahl.' },
 ];
 

@@ -3,14 +3,21 @@ import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 
 import {
+  addDirty,
   isBuiltinVarietyId,
+  isRetryResult,
   JSON_FIELDS,
   mergeIncoming,
   META_FIELDS,
+  PARENT_UNKNOWN_MESSAGE,
   parseDirty,
+  PUSH_BATCH_SIZE,
+  PushBatchBuilder,
+  SYNC_DATA_VERSION,
   SYNC_FIELDS,
   SYNC_PROTOCOL_VERSION,
   SYNC_TABLES,
+  serializeDirty,
   type PullResponse,
   type PushChange,
   type PushResponse,
@@ -18,6 +25,7 @@ import {
 } from '@pomokat/shared';
 import { getDb } from '@/db/db';
 import { getSettings, setSetting } from '@/db/repo';
+import { shortId } from '@/lib/id';
 import { notifyChange, subscribeChanges } from '@/lib/store';
 import { api, CloudError, clearTokens, hasTokens } from './cloudAuth';
 import { processUploadQueue } from './uploadQueue';
@@ -41,8 +49,10 @@ const EXTRA_COLS: Record<SyncTable, string[]> = {
   trees: ['owner_id', 'role', 'owner_name'],
   varieties: ['owner_id', 'is_custom'],
   grafts: ['owner_id', 'created_by', 'user_name'],
+  determinations: ['owner_id', 'created_by', 'user_name'],
   logs: ['owner_id', 'created_by', 'user_name'],
   photos: ['owner_id', 'created_by', 'user_name', 'remote_file'],
+  tasks: ['owner_id', 'created_by', 'user_name'],
 };
 
 export type SyncState = { running: boolean; lastSyncAt: string; lastError: string; pending: number; loggedIn: boolean };
@@ -93,34 +103,86 @@ function toWire(table: SyncTable, row: Row, dirty: '*' | string[]): Row {
   return out;
 }
 
+/** Maximale Zahl an Push-Runden pro Sync (je Runde höchstens PUSH_BATCH_SIZE Änderungen). */
+const MAX_PUSH_ROUNDS = 200;
+/** Zeilen, die je Abfrage gelesen werden, während ein Paket gefüllt wird. */
+const SCAN_PAGE = 500;
+
+/** Lokal neue Zeilen, die noch nicht auf dem Server sind (dirty, ohne server_seq). */
+async function pendingParents(): Promise<Partial<Record<SyncTable, Set<string>>>> {
+  const db = await getDb();
+  const out: Partial<Record<SyncTable, Set<string>>> = {};
+  for (const t of ['meadows', 'varieties', 'trees', 'grafts', 'logs'] as const) {
+    const rows = await db.getAllAsync<{ id: string }>(`SELECT id FROM ${t} WHERE dirty IS NOT NULL AND server_seq IS NULL`);
+    out[t] = new Set(rows.map((r) => r.id).filter((id) => !(t === 'varieties' && isBuiltinVarietyId(id))));
+  }
+  return out;
+}
+
+/**
+ * Ein Push-Paket zusammenstellen: höchstens PUSH_BATCH_SIZE Änderungen (Server
+ * nimmt bis MAX_PUSH an), Eltern vor Kindern. Kinder, deren Elternzeile noch
+ * nicht hochgeladen ist und nicht im Paket steht, warten auf eine spätere Runde.
+ */
+async function buildBatch(skip: Set<string>): Promise<{ change: PushChange; rev: number }[]> {
+  const db = await getDb();
+  const builder = new PushBatchBuilder(await pendingParents(), PUSH_BATCH_SIZE, skip);
+  const revs = new Map<string, number>();
+  for (const table of SYNC_TABLES) {
+    let offset = 0;
+    while (!builder.full) {
+      const rows = await db.getAllAsync<Row>(`SELECT * FROM ${table} WHERE dirty IS NOT NULL ORDER BY created_at, id LIMIT ? OFFSET ?`, [SCAN_PAGE, offset]);
+      let cleared = 0; // Zeilen, deren dirty hier gelöscht wird, fallen aus der Abfrage → Offset korrigieren
+      for (const r of rows) {
+        if (builder.full) break;
+        const id = r.id as string;
+        const dirty = parseDirty(r.dirty as string);
+        const nothingToSend = !dirty || (table === 'varieties' && isBuiltinVarietyId(id));
+        const fields = nothingToSend ? null : toWire(table, r, dirty);
+        // !fields: keine Änderung bzw. mitgelieferte Sorte; sonst nur lokale Felder geändert (z. B. upload_status)
+        if (!fields || (Object.keys(fields).length <= 1 && dirty !== '*')) {
+          const res = await db.runAsync(`UPDATE ${table} SET dirty = NULL WHERE id = ? AND local_rev = ?`, [id, r.local_rev as number]);
+          cleared += res.changes;
+          continue;
+        }
+        if (builder.offer({ table, id, fields }) === 'added') revs.set(`${table}:${id}`, r.local_rev as number);
+      }
+      if (rows.length < SCAN_PAGE) break;
+      offset += SCAN_PAGE - cleared;
+    }
+    if (builder.full) break;
+  }
+  return builder.changes.map((change) => ({ change, rev: revs.get(`${change.table}:${change.id}`) ?? 0 }));
+}
+
+/**
+ * Lohnt ein erneuter Versuch? Bei „Baum unbekannt“ nur, wenn der Baum lokal neu
+ * ist und selbst noch auf den Upload wartet – sonst kommt er nie an.
+ */
+async function worthRetrying(change: PushChange, message: string | undefined): Promise<boolean> {
+  if (message !== PARENT_UNKNOWN_MESSAGE) return true; // z. B. vorübergehender Serverfehler
+  const treeId = change.fields.tree_id;
+  if (typeof treeId !== 'string') return false;
+  const db = await getDb();
+  const t = await db.getFirstAsync<{ c: number }>(`SELECT COUNT(*) AS c FROM trees WHERE id = ? AND dirty IS NOT NULL AND server_seq IS NULL`, [treeId]);
+  return (t?.c ?? 0) > 0;
+}
+
 async function pushAll(url: string): Promise<{ problems: string[] }> {
   const db = await getDb();
   const problems: string[] = [];
   let needsFullResync = false;
-  for (let round = 0; round < 20; round++) {
-    const batch: { change: PushChange; rev: number }[] = [];
-    for (const table of SYNC_TABLES) {
-      const rows = await db.getAllAsync<Row>(`SELECT * FROM ${table} WHERE dirty IS NOT NULL ORDER BY created_at LIMIT 400`);
-      for (const r of rows) {
-        const dirty = parseDirty(r.dirty as string);
-        if (!dirty || (table === 'varieties' && isBuiltinVarietyId(r.id as string))) {
-          await db.runAsync(`UPDATE ${table} SET dirty = NULL WHERE id = ?`, [r.id as string]);
-          continue;
-        }
-        const fields = toWire(table, r, dirty);
-        if (Object.keys(fields).length <= 1 && dirty !== '*') {
-          // nur lokale Felder geändert (z. B. upload_status) – nichts zu senden
-          await db.runAsync(`UPDATE ${table} SET dirty = NULL WHERE id = ? AND local_rev = ?`, [r.id as string, r.local_rev as number]);
-          continue;
-        }
-        batch.push({ change: { table, id: r.id as string, fields }, rev: r.local_rev as number });
-      }
-    }
+  // In diesem Lauf nicht erneut senden ('retry' – Eltern fehlen noch auf dem Server)
+  const skip = new Set<string>();
+  for (let round = 0; round < MAX_PUSH_ROUNDS; round++) {
+    const batch = await buildBatch(skip);
     if (!batch.length) break;
-    const res = await api<PushResponse>(url, '/api/v1/sync/push', { method: 'POST', body: JSON.stringify({ protocol: SYNC_PROTOCOL_VERSION, changes: batch.map((b) => b.change) }) });
-    const revs = new Map(batch.map((b) => [`${b.change.table}:${b.change.id}`, b.rev]));
+    const res = await api<PushResponse>(url, '/api/v1/sync/push', { method: 'POST', body: JSON.stringify({ protocol: SYNC_PROTOCOL_VERSION, data_version: SYNC_DATA_VERSION, changes: batch.map((b) => b.change) }) });
+    const byKey = new Map(batch.map((b) => [`${b.change.table}:${b.change.id}`, b]));
     for (const r of res.results) {
-      const rev = revs.get(`${r.table}:${r.id}`) ?? 0;
+      const key = `${r.table}:${r.id}`;
+      const sent = byKey.get(key);
+      const rev = sent?.rev ?? 0;
       if (r.status === 'ok') {
         await db.runAsync(`UPDATE ${r.table} SET server_seq = ?, dirty = NULL WHERE id = ? AND local_rev = ?`, [r.server_seq ?? null, r.id, rev]);
         await db.runAsync(`UPDATE ${r.table} SET server_seq = ? WHERE id = ?`, [r.server_seq ?? null, r.id]);
@@ -134,9 +196,14 @@ async function pushAll(url: string): Promise<{ problems: string[] }> {
         // Löschung auf dem Server hat Vorrang
         const ts = new Date().toISOString();
         await db.runAsync(`UPDATE ${r.table} SET deleted_at = COALESCE(deleted_at, ?), dirty = NULL WHERE id = ?`, [ts, r.id]);
+      } else if (isRetryResult(r) && (!sent || (await worthRetrying(sent.change, r.message)))) {
+        // Eltern (noch) unbekannt bzw. vorübergehender Fehler: Änderung behalten, beim nächsten Sync erneut
+        skip.add(key);
       } else {
         // forbidden / invalid: Änderung verwerfen und Serverstand neu holen
         await db.runAsync(`UPDATE ${r.table} SET dirty = NULL WHERE id = ?`, [r.id]);
+        // Foto ohne Platz in der Cloud: nicht ewig als „wartet auf Upload“ führen
+        if (r.table === 'photos') await db.runAsync(`UPDATE photos SET upload_status = 'local_only' WHERE id = ? AND upload_status = 'pending'`, [r.id]);
         problems.push(r.status === 'forbidden' ? 'Eine Änderung an geteilten Daten war nicht erlaubt und wurde verworfen.' : `Eine Änderung wurde vom Server abgelehnt${r.message ? ` (${r.message})` : ''}.`);
         needsFullResync = true;
       }
@@ -144,6 +211,21 @@ async function pushAll(url: string): Promise<{ problems: string[] }> {
   }
   if (needsFullResync) await setSetting('syncAccessHash', '', true);
   return { problems };
+}
+
+/**
+ * Eingehender Baum mit einer short_id, die lokal schon ein anderer Baum trägt
+ * (zufällige Kollision mit einem noch nicht hochgeladenen Baum): Der lokale Baum
+ * bekommt eine neue Kurz-ID, die beim nächsten Push mitgeht.
+ */
+async function freeShortId(sid: string, incomingId: string) {
+  const db = await getDb();
+  const local = await db.getFirstAsync<{ id: string; dirty: string | null; server_seq: number | null }>(`SELECT id, dirty, server_seq FROM trees WHERE short_id = ? AND id <> ?`, [sid, incomingId]);
+  if (!local) return;
+  let fresh = shortId();
+  for (let i = 0; i < 20 && (await db.getFirstAsync(`SELECT 1 FROM trees WHERE short_id = ?`, [fresh])); i++) fresh = shortId(i < 10 ? undefined : 6);
+  const dirty = local.server_seq == null ? serializeDirty(addDirty(parseDirty(local.dirty), ['short_id'])) : local.dirty;
+  await db.runAsync(`UPDATE trees SET short_id = ?, dirty = ?, local_rev = local_rev + 1 WHERE id = ?`, [fresh, dirty, local.id]);
 }
 
 async function applyPage(page: PullResponse, myId: string, seen: Set<string> | null) {
@@ -176,7 +258,9 @@ async function applyPage(page: PullResponse, myId: string, seen: Set<string> | n
             data.upload_status = 'uploaded';
             keys.push('uri', 'upload_status');
           }
-          await db.runAsync(`INSERT OR REPLACE INTO ${table} (id, ${keys.join(', ')}) VALUES (?, ${keys.map(() => '?').join(', ')})`, [row.id, ...keys.map((k) => data[k] as string | number | null)]);
+          if (table === 'trees' && typeof data.short_id === 'string') await freeShortId(data.short_id, row.id);
+          // Reines INSERT (kein REPLACE): Ein UNIQUE-Konflikt darf nie eine lokale Zeile samt Kindern löschen
+          await db.runAsync(`INSERT INTO ${table} (id, ${keys.join(', ')}) VALUES (?, ${keys.map(() => '?').join(', ')})`, [row.id, ...keys.map((k) => data[k] as string | number | null)]);
         } else {
           await db.runAsync(`UPDATE ${table} SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`, [...keys.map((k) => data[k] as string | number | null), row.id]);
         }
@@ -209,7 +293,7 @@ async function pullAll(url: string, myId: string) {
   let hash = s.syncAccessHash;
   let seen: Set<string> | null = cursor === 0 ? new Set() : null;
   for (let i = 0; i < 1000; i++) {
-    const page = await api<PullResponse>(url, `/api/v1/sync/pull?cursor=${cursor}&access_hash=${encodeURIComponent(hash)}&limit=1000`);
+    const page = await api<PullResponse>(url, `/api/v1/sync/pull?cursor=${cursor}&access_hash=${encodeURIComponent(hash)}&limit=1000&data_version=${SYNC_DATA_VERSION}`);
     if (page.reset) {
       cursor = 0;
       hash = page.access_hash;

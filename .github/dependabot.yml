@@ -1,0 +1,7 @@
+# Hält die per Commit-SHA gepinnten GitHub Actions aktuell (Pull Requests mit neuem SHA).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

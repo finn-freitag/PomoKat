@@ -101,15 +101,19 @@ export async function downloadArea(
   const tiles = tilesInBounds(b, minZ, Math.min(maxZ, src.maxNativeZoom));
   let done = 0, ok = 0, failed = 0;
   onProgress(0, tiles.length);
-  await Promise.all(
-    tiles.map(async (t) => {
-      if (isCancelled()) return;
+  // Feste Zahl von Workern, die vor jeder Kachel den Abbruch prüfen – so
+  // greift „Abbrechen“ sofort und nicht erst nach allen eingeplanten Kacheln.
+  let next = 0;
+  const worker = async () => {
+    while (next < tiles.length && !isCancelled()) {
+      const t = tiles[next++];
       const f = await download(src, t.z, t.x, t.y);
       if (f) ok++;
       else failed++;
       onProgress(++done, tiles.length);
-    }),
-  );
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(MAX_PARALLEL, tiles.length) }, worker));
   return { ok, failed };
 }
 

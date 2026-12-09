@@ -2,12 +2,13 @@ import { sql } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 
 import { isUuid } from '@pomokat/shared';
+import { readUpload } from '@/lib/api';
 import { authFromRequest } from '@/lib/auth/current';
 import { db, withWriteTx } from '@/lib/db';
 import { canEdit, canRead, treeRole } from '@/lib/data/access';
 import { isPhotoPublic } from '@/lib/data/public';
 import { env } from '@/lib/env';
-import { deletePhotoFile, photoKey, readPhotoFile, savePhotoFile, sniffImage } from '@/lib/storage';
+import { deletePhotoFile, FILE_RESPONSE_CSP, photoKey, readPhotoFile, savePhotoFile, sniffImage, stripMetadata } from '@/lib/storage';
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -40,6 +41,8 @@ export async function GET(req: Request, ctx: Ctx) {
       'Content-Type': p.file_mime ?? 'image/jpeg',
       'Cache-Control': isPublic ? 'public, max-age=3600' : 'private, max-age=86400',
       'Content-Disposition': 'inline',
+      'Content-Security-Policy': FILE_RESPONSE_CSP,
+      'X-Content-Type-Options': 'nosniff',
     },
   });
 }
@@ -59,20 +62,15 @@ export async function PUT(req: Request, ctx: Ctx) {
   if (!canEdit(await treeRole(db, auth.user.id, p.tree_id))) return NextResponse.json({ error: 'Keine Berechtigung' }, { status: 403 });
 
   const max = env.maxUploadMb * 1024 * 1024;
-  const len = Number(req.headers.get('content-length') ?? 0);
-  if (len > max + 10000) return NextResponse.json({ error: `Datei zu groß (max. ${env.maxUploadMb} MB)` }, { status: 413 });
-  let bytes: Uint8Array;
-  if ((req.headers.get('content-type') ?? '').startsWith('multipart/form-data')) {
-    const fd = await req.formData();
-    const f = fd.get('file');
-    if (!(f instanceof Blob)) return NextResponse.json({ error: 'Feld "file" fehlt' }, { status: 400 });
-    bytes = new Uint8Array(await f.arrayBuffer());
-  } else {
-    bytes = new Uint8Array(await req.arrayBuffer());
-  }
-  if (bytes.length > max) return NextResponse.json({ error: `Datei zu groß (max. ${env.maxUploadMb} MB)` }, { status: 413 });
-  const mime = sniffImage(bytes);
-  if (!mime) return NextResponse.json({ error: 'Nur JPEG, PNG, WebP oder HEIC' }, { status: 415 });
+  const tooLarge = `Datei zu groß (max. ${env.maxUploadMb} MB)`;
+  const up = await readUpload(req, max, tooLarge);
+  if (!up.ok) return NextResponse.json({ error: up.error }, { status: up.status });
+  const sniffed = sniffImage(up.bytes);
+  if (!sniffed) return NextResponse.json({ error: 'Nur JPEG, PNG, WebP oder HEIC' }, { status: 415 });
+  // Metadaten (u. a. GPS-Position aus EXIF) entfernen – Fotos können öffentlich sein
+  const clean = await stripMetadata(up.bytes, sniffed);
+  if (!clean) return NextResponse.json({ error: sniffed === 'image/heic' ? 'HEIC wird nicht unterstützt – bitte als JPEG hochladen' : 'Bild konnte nicht gelesen werden' }, { status: 415 });
+  const { bytes, mime } = clean;
 
   const key = photoKey(p.owner_id, p.id, mime);
   await savePhotoFile(key, bytes, mime);

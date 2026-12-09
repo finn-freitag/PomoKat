@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 
 import { ActionForm, SubmitButton } from '@/components/forms';
 import { getUser } from '@/lib/auth/current';
+import { safeNext } from '@/lib/auth/redirect';
 import { env } from '@/lib/env';
 import { t } from '@/lib/i18n';
 import { mailEnabled } from '@/lib/mail';
@@ -12,8 +13,8 @@ export const metadata = { title: 'Anmelden' };
 
 export default async function LoginPage(props: PageProps<'/login'>) {
   const sp = await props.searchParams;
-  const next = typeof sp.next === 'string' ? sp.next : '/app';
-  if (await getUser()) redirect(next.startsWith('/') && !next.startsWith('//') ? next : '/app');
+  const next = safeNext(typeof sp.next === 'string' ? sp.next : null);
+  if (await getUser()) redirect(next);
   return (
     <div className="narrow page stack-lg">
       <h1>Anmelden</h1>

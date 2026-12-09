@@ -1,6 +1,6 @@
 import Link from 'next/link';
 
-import { relativeFromNow, STATUS, type DeterminationStatus, type YieldYear } from '@pomokat/shared';
+import { DEFAULT_SPECIES, relativeFromNow, speciesDef, statusDef, treeStatusDef, worstStatusOf, type DeterminationStatus, type YieldYear } from '@pomokat/shared';
 import { Icon } from './Icon';
 
 export function StatusBadge({ status }: { status: DeterminationStatus | null }) {
@@ -11,7 +11,7 @@ export function StatusBadge({ status }: { status: DeterminationStatus | null }) 
         Keine Sorte
       </span>
     );
-  const s = STATUS[status];
+  const s = statusDef(status);
   return (
     <span className={`badge ${status}`}>
       <Icon name={s.icon} size={16} />
@@ -39,6 +39,31 @@ export function PickBadge() {
   );
 }
 
+/** Obstart als kleines Abzeichen (Äpfel ohne Abzeichen, wenn `hideApple`). */
+export function SpeciesBadge({ species, hideApple }: { species: string | null | undefined; hideApple?: boolean }) {
+  if (hideApple && (species ?? DEFAULT_SPECIES) === DEFAULT_SPECIES) return null;
+  const d = speciesDef(species);
+  return (
+    <span className="badge species">
+      <Icon name={d.icon} size={16} />
+      {d.label}
+    </span>
+  );
+}
+
+/** Zustand, falls nicht „lebend“ (abgängig, abgestorben, gefällt). */
+export function TreeStatusBadge({ status, date }: { status: string | null | undefined; date?: string | null }) {
+  const d = treeStatusDef(status);
+  if (d.value === 'lebend') return null;
+  return (
+    <span className={`badge tree-status ${d.gone ? 'gone' : 'declining'}`} title={d.hint}>
+      <Icon name={d.gone ? 'grave-stone' : 'alert-outline'} size={16} />
+      {d.label}
+      {date ? ` (${date.slice(0, 4)})` : ''}
+    </span>
+  );
+}
+
 export type TreeRowData = {
   id: string;
   label: string | null;
@@ -50,11 +75,14 @@ export type TreeRowData = {
   role: string;
   owner_name: string;
   short_id: string;
+  species?: string | null;
+  tree_status?: string | null;
+  status_date?: string | null;
 };
 
 export function TreeRow({ t, href }: { t: TreeRowData; href?: string }) {
   return (
-    <Link className="list-item" href={href ?? `/app/trees/${t.id}`}>
+    <Link className={`list-item${treeStatusDef(t.tree_status).gone ? ' gone' : ''}`} href={href ?? `/app/trees/${t.id}`}>
       <span className={`tree-num ${t.worst_status ?? ''}`}>{t.label ?? '?'}</span>
       <span style={{ flex: 1, minWidth: 0 }}>
         <span className="bold" style={{ display: 'block' }}>
@@ -65,6 +93,8 @@ export function TreeRow({ t, href }: { t: TreeRowData; href?: string }) {
         </span>
       </span>
       <span className="row" style={{ gap: 6 }}>
+        <TreeStatusBadge status={t.tree_status} date={t.status_date} />
+        <SpeciesBadge species={t.species} hideApple />
         {t.pick_allowed ? <PickBadge /> : null}
         {t.role !== 'owner' ? <SharedBadge owner={t.owner_name} role={t.role} /> : null}
       </span>
@@ -143,6 +173,5 @@ export function Avatar({ userId, avatarKey, name, size = 56 }: { userId: string;
 /** Schlechtester Bestimmungsstatus mehrerer Sorten (für die Farbe der Baumnummer). */
 export function worstStatus(grafts: { status: DeterminationStatus }[] | null | undefined): DeterminationStatus | null {
   if (!grafts?.length) return null;
-  const order: DeterminationStatus[] = ['unbestimmt', 'verdacht', 'gesichert'];
-  return order[Math.min(...grafts.map((g) => order.indexOf(g.status)))];
+  return worstStatusOf(grafts.map((g) => g.status));
 }

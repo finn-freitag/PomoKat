@@ -2,13 +2,22 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
-import { formatDate, isValidShortId, MONTHS, photoKindLabel } from '@pomokat/shared';
+import { formatDate, formatMeasure, formatPlantingYear, isValidShortId, MONTHS, photoKindLabel } from '@pomokat/shared';
 import { Avatar, StatusBadge, YieldChart } from '@/components/domain';
 import { Icon } from '@/components/Icon';
 import { PublicMap } from '@/components/PublicMap';
 import { getUser } from '@/lib/auth/current';
 import { publicTreeByShortId } from '@/lib/data/public';
 import { env } from '@/lib/env';
+
+/** Erklärung des Bestimmungsstatus für Besucher (gesichert braucht keine). */
+const STATUS_HINTS: Partial<Record<string, string>> = {
+  unbestimmt: 'Die Sorte ist noch unbestimmt.',
+  verdacht: 'Die Sorte ist vermutet, aber noch nicht sicher bestimmt.',
+  nicht_bestimmbar: 'Die Sorte ließ sich nicht bestimmen.',
+  saemling: 'Der Baum ist ein Sämling, keine bekannte Sorte.',
+  unterlage: 'Hier ist die Unterlage durchgewachsen, die ursprüngliche Sorte ist verloren.',
+};
 
 type Params = { params: Promise<{ shortId: string }> };
 
@@ -86,11 +95,14 @@ export default async function TreeInfoPage({ params }: Params) {
         </div>
       ) : (
         <>
-          {t.self_pick ? (
+          {t.gone ? (
+            <div className="alert warn">Dieser Baum ist abgegangen (abgestorben oder gefällt) und steht nicht mehr. Die Angaben dienen der Dokumentation.</div>
+          ) : null}
+          {t.self_pick && !t.gone ? (
             <div className="alert ok row" style={{ fontSize: 19 }}>
               <Icon name="hand-heart-outline" size={32} />
               <span>
-                <b>Äpfel dürfen hier kostenlos gepflückt werden.</b>
+                <b>Das Obst darf hier kostenlos gepflückt werden.</b>
                 <br />
                 <span className="small">Bitte rücksichtsvoll ernten, keine Äste abbrechen und nur für den eigenen Bedarf.</span>
               </span>
@@ -107,7 +119,7 @@ export default async function TreeInfoPage({ params }: Params) {
                       <span style={{ fontSize: 24, fontWeight: 800 }}>{g.name}</span>
                       <StatusBadge status={g.status} />
                     </div>
-                    {g.status !== 'gesichert' ? <span className="hint">{g.status === 'verdacht' ? 'Die Sorte ist noch nicht sicher bestimmt.' : 'Die Sorte ist noch unbestimmt.'}</span> : null}
+                    {STATUS_HINTS[g.status] ? <span className="hint">{STATUS_HINTS[g.status]}</span> : null}
                     <dl style={{ margin: 0 }}>
                       {g.taste ? (
                         <div className="kv">
@@ -144,9 +156,15 @@ export default async function TreeInfoPage({ params }: Params) {
             </section>
           ) : null}
 
-          {t.planting_year || t.stem_form || t.sponsorship || t.meadow_name ? (
+          {t.planting_year || t.stem_form || t.sponsorship || t.meadow_name || t.species || t.measures ? (
             <section className="card">
               <dl style={{ margin: 0 }}>
+                {t.species ? (
+                  <div className="kv">
+                    <dt>Obstart</dt>
+                    <dd>{t.species}</dd>
+                  </div>
+                ) : null}
                 {t.meadow_name ? (
                   <div className="kv">
                     <dt>Fläche</dt>
@@ -156,13 +174,31 @@ export default async function TreeInfoPage({ params }: Params) {
                 {t.planting_year ? (
                   <div className="kv">
                     <dt>Pflanzjahr</dt>
-                    <dd>{t.planting_year}</dd>
+                    <dd>{formatPlantingYear(t.planting_year, t.planting_year_estimated)}</dd>
                   </div>
                 ) : null}
                 {t.stem_form ? (
                   <div className="kv">
                     <dt>Stammform</dt>
                     <dd>{t.stem_form}</dd>
+                  </div>
+                ) : null}
+                {t.measures?.trunk_circumference_cm != null ? (
+                  <div className="kv">
+                    <dt>Stammumfang</dt>
+                    <dd>{formatMeasure('trunk_circumference_cm', t.measures.trunk_circumference_cm)}</dd>
+                  </div>
+                ) : null}
+                {t.measures?.tree_height_m != null ? (
+                  <div className="kv">
+                    <dt>Baumhöhe</dt>
+                    <dd>{formatMeasure('tree_height_m', t.measures.tree_height_m)}</dd>
+                  </div>
+                ) : null}
+                {t.measures?.crown_diameter_m != null ? (
+                  <div className="kv">
+                    <dt>Kronendurchmesser</dt>
+                    <dd>{formatMeasure('crown_diameter_m', t.measures.crown_diameter_m)}</dd>
                   </div>
                 ) : null}
                 {t.sponsorship ? (
@@ -212,7 +248,7 @@ export default async function TreeInfoPage({ params }: Params) {
 
           {d.meadowShortId ? (
             <Link className="btn secondary" href={`/w/${d.meadowShortId}`}>
-              <Icon name="vector-polygon" /> Alle Bäume der Wiese „{t.meadow_name}“
+              <Icon name="vector-polygon" /> Alle Bäume der Fläche „{t.meadow_name}“
             </Link>
           ) : null}
 
