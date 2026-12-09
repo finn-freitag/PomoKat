@@ -24,6 +24,7 @@ export default async function Page(props: PageProps<'/app/plaques'>) {
       </div>
       <PlaqueBuilder
         initialMeadow={meadow}
+        instanceName={env.instanceName}
         meadows={meadows.map((m) => ({ id: m.id, name: m.name, tree_count: m.tree_count, short_id: m.short_id }))}
         trees={trees.filter((t) => !isGoneStatus(t.tree_status)).map((t) => ({ id: t.id, label: t.label, short_id: t.short_id, meadow_id: t.meadow_id, meadow_name: t.meadow_name, varieties: t.varieties, worst_status: t.worst_status }))}
       />
