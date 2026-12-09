@@ -36,6 +36,7 @@ export default async function LoginPage(props: PageProps<'/login'>) {
       </div>
       <div className="stack small">
         {mailEnabled() ? <Link href="/forgot">Passwort vergessen?</Link> : <span className="muted">Passwort vergessen? Bitte wende dich an die Betreiber dieser Instanz.</span>}
+        {mailEnabled() ? <Link href="/verify">Keine Bestätigungsmail bekommen?</Link> : null}
         {env.allowSignup ? (
           <span>
             Noch kein Konto? <Link href="/signup">Jetzt registrieren</Link>

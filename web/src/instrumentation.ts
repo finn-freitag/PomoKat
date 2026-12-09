@@ -23,6 +23,8 @@ export async function register() {
       await new Promise((r) => setTimeout(r, 2000));
     }
   }
+  const { checkMailTransport } = await import('./lib/mail');
+  void checkMailTransport();
   const { startMaintenance } = await import('./lib/maintenance');
   await startMaintenance().catch((e) => console.warn('[PomoKat] Wartung beim Start fehlgeschlagen', e));
 }
