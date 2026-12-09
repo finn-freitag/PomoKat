@@ -6,9 +6,9 @@ import { useState, useTransition } from 'react';
 import { MEADOW_COLORS, SELF_PICK_LABEL, type PublicVisibility, type VisibilityOverride } from '@pomokat/shared';
 import { DictationTextarea, Field, Toggle, VisibilityEditor } from '@/components/edit';
 import { Icon } from '@/components/Icon';
-import { deleteRecord, updateRecord } from '../../../actions';
+import { deleteRecord, setMeadowPublicInfo, updateRecord } from '../../../actions';
 
-type M = { id: string; name: string; color: string; owner_info: string | null; notes: string | null; self_pick: number; visibility: VisibilityOverride };
+type M = { id: string; name: string; color: string; owner_info: string | null; notes: string | null; self_pick: number; visibility: VisibilityOverride; public_info: string | null; short_id: string | null };
 
 export function MeadowEditForm({ meadow, isNew, isOwner, accountVisibility }: { meadow: M; isNew: boolean; isOwner: boolean; accountVisibility: PublicVisibility }) {
   const router = useRouter();
@@ -29,6 +29,10 @@ export function MeadowEditForm({ meadow, isNew, isOwner, accountVisibility }: { 
       if (isOwner) fields.visibility = m.visibility;
       const r = await updateRecord('meadows', m.id, fields);
       if (!r.ok) return setError(r.error ?? 'Fehler');
+      if ((m.public_info ?? '') !== (meadow.public_info ?? '')) {
+        const p = await setMeadowPublicInfo(m.id, m.public_info ?? '');
+        if (!p.ok) return setError(p.error ?? 'Fehler');
+      }
       router.push(`/app/meadows/${m.id}`);
       router.refresh();
     });
@@ -69,12 +73,22 @@ export function MeadowEditForm({ meadow, isNew, isOwner, accountVisibility }: { 
       <Field label="Eigentümer / Pächter / Adresse" hint="Privat – wird niemals öffentlich angezeigt." htmlFor="owner">
         <input id="owner" className="input" value={m.owner_info ?? ''} onChange={(e) => set('owner_info', e.target.value)} placeholder="optional" />
       </Field>
-      <Field label="Notizen" htmlFor="notes">
+      <Field label="Notizen" hint="Privat – nur für dich und Personen mit Freigabe." htmlFor="notes">
         <DictationTextarea id="notes" value={m.notes ?? ''} onChange={(v) => set('notes', v)} placeholder="Zufahrt, Schlüssel, Besonderheiten …" />
       </Field>
       <div className="card">
         <h2>Selbstpflücken</h2>
         <Toggle label={SELF_PICK_LABEL} checked={m.self_pick === 1} onChange={(v) => set('self_pick', v ? 1 : 0)} hint="Gilt für alle Bäume dieser Fläche; einzelne Bäume können abweichen." />
+      </div>
+      <div className="card stack">
+        <h2 style={{ margin: 0 }}>Öffentliche Wiesenseite</h2>
+        <p className="muted small" style={{ margin: 0 }}>
+          Jede Fläche hat eine öffentliche Seite {m.short_id ? <a href={`/w/${m.short_id}`} target="_blank" rel="noopener" className="mono">/w/{m.short_id}</a> : null} mit Karte, Sorten, Reifekalender und allen öffentlichen
+          Bäumen – ideal für eine Wiesen-Plakette am Eingang. Sie erscheint, sobald die Fläche unten öffentlich sichtbar ist.
+        </p>
+        <Field label="Öffentlicher Text" hint="Erscheint auf der Wiesenseite, z. B. Geschichte, Verein, Pflegetermine, Ansprechpartner. Die Notizen oben bleiben privat." htmlFor="public_info">
+          <DictationTextarea id="public_info" value={m.public_info ?? ''} onChange={(v) => set('public_info', v)} placeholder="z. B. Diese Wiese pflegt der Obst- und Gartenbauverein seit 1985. Mitmachen? Pflegetermine jeden ersten Samstag im Monat." />
+        </Field>
       </div>
       <div className="card">
         <h2>Öffentliche Sichtbarkeit</h2>

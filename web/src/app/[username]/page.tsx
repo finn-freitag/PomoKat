@@ -4,7 +4,7 @@ import { notFound, permanentRedirect } from 'next/navigation';
 import { sql } from 'drizzle-orm';
 
 import { formatArea, MONTHS_SHORT, PROFILE_TILES, STATUS, normalizeUsername, yieldByYear, type DeterminationStatus, type ProfileTileType } from '@pomokat/shared';
-import { YieldChart } from '@/components/domain';
+import { Avatar, YieldChart } from '@/components/domain';
 import { Icon } from '@/components/Icon';
 import { PublicMap } from '@/components/PublicMap';
 import { getUser } from '@/lib/auth/current';
@@ -54,8 +54,7 @@ export default async function ProfilePage({ params }: Params) {
     <div className="container page stack-lg">
       <div className="page-head">
         <div className="row">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/pomokat-icon.svg" alt="" width={56} height={56} style={{ borderRadius: 14 }} />
+          <Avatar userId={owner.id} avatarKey={owner.avatar_key} name={owner.display_name} size={72} />
           <div>
             <h1 style={{ margin: 0 }}>{owner.display_name}</h1>
             <span className="muted">@{owner.username}</span>
@@ -126,7 +125,7 @@ function renderTile(type: ProfileTileType, d: ProfileData, about: string): React
     case 'map': {
       const trees = d.trees
         .filter((t) => t.position && !t.position.approx)
-        .map((t) => ({ id: t.id, lat: t.position!.lat, lng: t.position!.lng, label: t.label, status: worst(t.grafts), pick: !!t.self_pick, title: t.grafts?.map((g) => g.name).join(', ') }));
+        .map((t) => ({ id: t.id, lat: t.position!.lat, lng: t.position!.lng, label: t.label, status: worst(t.grafts), pick: !!t.self_pick, title: t.grafts?.map((g) => g.name).join(', '), href: `/b/${t.short_id}` }));
       const meadows = d.meadows.filter((m) => m.polygon).map((m) => ({ id: m.id, name: m.name, color: '#F2C14E', polygon: m.polygon! }));
       const markers = [
         ...d.meadows.filter((m) => !m.polygon && m.center).map((m) => ({ ...m.center!, title: `${m.name} (ungefähre Lage)` })),
@@ -242,15 +241,18 @@ function renderTile(type: ProfileTileType, d: ProfileData, about: string): React
       return (
         <ul className="list">
           {d.meadows.map((m) => (
-            <li key={m.id} className="list-item">
-              <Icon name="vector-polygon" color="var(--primary)" />
-              <span style={{ flex: 1 }}>
-                <b>{m.name}</b>
-                <span className="muted small" style={{ display: 'block' }}>
-                  {d.trees.filter((t) => t.meadow_id === m.id).length} öffentliche Bäume{m.area != null ? ` · ${formatArea(m.area)}` : ''}
+            <li key={m.id}>
+              <Link className="list-item" href={m.short_id ? `/w/${m.short_id}` : '#'}>
+                <Icon name="vector-polygon" color="var(--primary)" />
+                <span style={{ flex: 1 }}>
+                  <b>{m.name}</b>
+                  <span className="muted small" style={{ display: 'block' }}>
+                    {d.trees.filter((t) => t.meadow_id === m.id).length} öffentliche Bäume{m.area != null ? ` · ${formatArea(m.area)}` : ''}
+                  </span>
                 </span>
-              </span>
-              {m.self_pick ? <Icon name="hand-heart-outline" color="var(--accent)" title="Selbstpflücken erlaubt" /> : null}
+                {m.self_pick ? <Icon name="hand-heart-outline" color="var(--accent)" title="Selbstpflücken erlaubt" /> : null}
+                <Icon name="chevron-right" />
+              </Link>
             </li>
           ))}
         </ul>

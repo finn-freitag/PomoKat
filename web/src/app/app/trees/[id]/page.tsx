@@ -29,6 +29,12 @@ export default async function TreePage(props: PageProps<'/app/trees/[id]'>) {
         </div>
         <div className="page-head">
           <div className="row">
+            {t.cover_photo_id ? (
+              <Link href={`/app/trees/${id}/photos`} title="Profilbild (im Foto-Zeitstrahl änderbar)">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={`/api/v1/photos/${t.cover_photo_id}/file`} alt="" className="cover" style={{ width: 72, height: 72, borderRadius: 16 }} />
+              </Link>
+            ) : null}
             <span className={`tree-num ${t.worst_status ?? ''}`} style={{ minWidth: 56, height: 56, fontSize: 20 }}>
               {t.label ?? '?'}
             </span>
@@ -133,6 +139,7 @@ export default async function TreePage(props: PageProps<'/app/trees/[id]'>) {
         ) : (
           <p className="muted">Noch keine Fotos.</p>
         )}
+        {editable && photos.length && !t.cover_photo_id ? <span className="hint">Tipp: Im Zeitstrahl ein Foto antippen und „Als Profilbild verwenden“ wählen – es erscheint dann oben auf der Infoseite hinter dem QR-Code.</span> : null}
       </section>
 
       <div className="grid-2">

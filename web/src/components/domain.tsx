@@ -111,3 +111,38 @@ export function KV({ k, v }: { k: string; v: React.ReactNode }) {
     </div>
   );
 }
+
+export const avatarUrl = (userId: string, key: string | null | undefined) => (key ? `/api/v1/avatars/${userId}?v=${key.slice(-16, -4)}` : null);
+
+export function initialsOf(name: string) {
+  return (
+    name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0]!.toUpperCase())
+      .join('') || '?'
+  );
+}
+
+/** Profilbild oder – ohne Bild – Initialen im farbigen Kreis. */
+export function Avatar({ userId, avatarKey, name, size = 56 }: { userId: string; avatarKey: string | null | undefined; name: string; size?: number }) {
+  const url = avatarUrl(userId, avatarKey);
+  if (url) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={url} alt="" width={size} height={size} className="avatar" style={{ width: size, height: size }} />;
+  }
+  const initials = initialsOf(name);
+  return (
+    <span className="avatar avatar-initials" style={{ width: size, height: size, fontSize: Math.round(size * 0.38) }} aria-hidden="true">
+      {initials}
+    </span>
+  );
+}
+
+/** Schlechtester Bestimmungsstatus mehrerer Sorten (für die Farbe der Baumnummer). */
+export function worstStatus(grafts: { status: DeterminationStatus }[] | null | undefined): DeterminationStatus | null {
+  if (!grafts?.length) return null;
+  const order: DeterminationStatus[] = ['unbestimmt', 'verdacht', 'gesichert'];
+  return order[Math.min(...grafts.map((g) => order.indexOf(g.status)))];
+}

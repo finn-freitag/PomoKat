@@ -41,8 +41,8 @@ export default async function WorkPage(props: PageProps<'/app/work'>) {
             </option>
           ))}
         </select>
-        <form id="wf" action="/app/work">
-          <input type="hidden" name="year" value={year} />
+        <form id="wf" action="/app/work" className="row" style={{ gap: 8 }}>
+          <input className="input" style={{ maxWidth: 110 }} type="number" name="year" min={1900} max={thisYear} defaultValue={year} aria-label="Jahr" />
           <button className="btn secondary compact">Anzeigen</button>
         </form>
       </div>

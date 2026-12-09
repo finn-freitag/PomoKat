@@ -55,6 +55,8 @@ export const users = pgTable(
     default_visibility: jsonb('default_visibility').$type<VisibilityOverride>(),
     tile_source: text('tile_source').notNull().default('esri'),
     custom_tile_url: text('custom_tile_url').notNull().default(''),
+    /** Profilbild (Dateischlüssel im Foto-Speicher), nur Web */
+    avatar_key: text('avatar_key'),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updated_at: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -124,9 +126,13 @@ export const meadows = pgTable(
     visibility: jsonb('visibility').$type<VisibilityOverride>(),
     self_pick: integer('self_pick').notNull().default(0),
     created_by: uuid('created_by'),
+    /** Kurz-ID für die öffentliche Wiesenseite /w/<short_id> (nur Server, wird nicht synchronisiert) */
+    short_id: text('short_id'),
+    /** Öffentlicher Infotext für die Wiesenseite (nur Web, im Gegensatz zu notes öffentlich) */
+    public_info: text('public_info'),
     ...syncCols(),
   },
-  (t) => [index('meadows_owner_seq_idx').on(t.owner_id, t.server_seq), index('meadows_seq_idx').on(t.server_seq)],
+  (t) => [uniqueIndex('meadows_short_id_idx').on(t.short_id), index('meadows_owner_seq_idx').on(t.owner_id, t.server_seq), index('meadows_seq_idx').on(t.server_seq)],
 );
 
 export const trees = pgTable(
@@ -151,6 +157,8 @@ export const trees = pgTable(
     visibility: jsonb('visibility').$type<VisibilityOverride>(),
     self_pick: integer('self_pick'),
     created_by: uuid('created_by'),
+    /** Foto, das als Profilbild des Baums auf der Infoseite erscheint (nur Web, nicht synchronisiert) */
+    cover_photo_id: uuid('cover_photo_id'),
     ...syncCols(),
   },
   (t) => [

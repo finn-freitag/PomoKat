@@ -158,7 +158,8 @@ export async function deleteAccount(userId: string, password: string): Promise<R
     // Bäume anderer, die auf eigenen Flächen stehen, gibt es nicht (Bäume gehören dem Flächeneigentümer).
     await tx.delete(users).where(eq(users.id, userId));
   });
-  return ok({ photoKeys: [...keys].map((r) => r.file_key) });
+  // Profilbild liegt im selben Speicher und wird mit entfernt
+  return ok({ photoKeys: [...keys.map((r) => r.file_key), ...(u.avatar_key ? [u.avatar_key] : [])] });
 }
 
 // ───────────────────────── E-Mail-Tokens ─────────────────────────
