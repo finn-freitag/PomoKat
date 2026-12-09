@@ -21,7 +21,7 @@ function s3Client() {
 const s3Url = (key: string) => `${env.s3!.endpoint}/${env.s3!.bucket}/${key}`;
 
 function localPath(key: string) {
-  if (!/^[a-f0-9-]+\/[a-f0-9-]+\.(jpg|png|webp|heic)$/.test(key)) throw new Error('Ungültiger Dateischlüssel');
+  if (!/^[a-f0-9-]+\/(avatar-)?[a-f0-9-]+\.(jpg|png|webp|heic)$/.test(key)) throw new Error('Ungültiger Dateischlüssel');
   return path.join(env.uploadDir, key);
 }
 
@@ -30,6 +30,13 @@ export const ALLOWED_MIME: Record<string, string> = { 'image/jpeg': 'jpg', 'imag
 export function photoKey(ownerId: string, photoId: string, mime: string) {
   return `${ownerId}/${photoId}.${ALLOWED_MIME[mime] ?? 'jpg'}`;
 }
+
+/** Profilbild: neuer Schlüssel bei jedem Upload, damit Browser-Caches nicht stören. */
+export function avatarKey(userId: string, version: string, mime: string) {
+  return `${userId}/avatar-${version}.${ALLOWED_MIME[mime] ?? 'jpg'}`;
+}
+
+export const mimeFromKey = (key: string) => Object.entries(ALLOWED_MIME).find(([, ext]) => key.endsWith(`.${ext}`))?.[0] ?? 'image/jpeg';
 
 export async function savePhotoFile(key: string, data: Uint8Array, mime: string) {
   const c = s3Client();

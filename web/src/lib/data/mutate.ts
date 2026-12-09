@@ -102,6 +102,28 @@ async function uniqueShortId(tx: Tx, wanted: string | null, treeId: string): Pro
   throw new Error('Keine freie Kurz-ID gefunden');
 }
 
+/** Kurz-ID für die öffentliche Wiesenseite /w/<id> (eigener Namensraum, nur serverseitig). */
+export async function uniqueMeadowShortId(tx: Tx): Promise<string> {
+  for (let i = 0; i < 50; i++) {
+    const sid = randomShortId(6);
+    const rows = await tx.execute(sql`SELECT 1 FROM meadows WHERE short_id = ${sid}`);
+    if (!rows.length) return sid;
+  }
+  throw new Error('Keine freie Kurz-ID gefunden');
+}
+
+/** Kurz-ID der Wiesenseite sicherstellen (falls eine Fläche noch keine hat). */
+export async function ensureMeadowShortId(meadowId: string): Promise<string | null> {
+  return withWriteTx(async (tx) => {
+    const [m] = await tx.execute<{ short_id: string | null }>(sql`SELECT short_id FROM meadows WHERE id = ${meadowId} FOR UPDATE`);
+    if (!m) return null;
+    if (m.short_id) return m.short_id;
+    const sid = await uniqueMeadowShortId(tx);
+    await tx.execute(sql`UPDATE meadows SET short_id = ${sid} WHERE id = ${meadowId}`);
+    return sid;
+  });
+}
+
 /** Bäume einer gelöschten Fläche verlieren nur die Zuordnung. */
 async function detachTreesFromMeadow(tx: Tx, meadowId: string, ts: string) {
   await tx.execute(sql`UPDATE trees SET meadow_id = NULL, updated_at = ${ts}, server_seq = nextval('sync_seq') WHERE meadow_id = ${meadowId}`);
@@ -144,6 +166,7 @@ export async function applyChange(tx: Tx, actor: Actor, change: PushChange): Pro
       if (!data.name) return { ...base, status: 'invalid', message: 'name fehlt' };
       data.owner_id = actor.id;
       data.created_by = actor.id;
+      data.short_id = await uniqueMeadowShortId(tx);
     } else if (table === 'varieties') {
       if (isBuiltinVarietyId(id)) return { ...base, status: 'forbidden', message: 'Mitgelieferte Sorten sind schreibgeschützt' };
       if (!data.name) return { ...base, status: 'invalid', message: 'name fehlt' };

@@ -30,10 +30,21 @@ export type RawTree = {
   sponsorship: string | null;
   visibility: VisibilityOverride;
   self_pick: number | null;
+  cover_photo_id?: string | null;
   notes?: string | null;
 };
 
-export type RawMeadow = { id: string; name: string; polygon: LatLng[]; visibility: VisibilityOverride; self_pick: number; owner_info?: string | null; notes?: string | null };
+export type RawMeadow = {
+  id: string;
+  name: string;
+  polygon: LatLng[];
+  visibility: VisibilityOverride;
+  self_pick: number;
+  short_id?: string | null;
+  public_info?: string | null;
+  owner_info?: string | null;
+  notes?: string | null;
+};
 
 export type RawGraft = {
   tree_id: string;
@@ -71,10 +82,23 @@ export type PublicTree = {
   self_pick: boolean | null;
   photos: boolean;
   yields: boolean;
+  /** Profilbild (öffentlich, sobald der Baum öffentlich ist) */
+  cover_photo_id: string | null;
   vis: PublicVisibility;
 };
 
-export type PublicMeadow = { id: string; name: string; polygon: LatLng[] | null; center: LatLng | null; area: number | null; self_pick: boolean | null; vis: PublicVisibility };
+export type PublicMeadow = {
+  id: string;
+  name: string;
+  short_id: string | null;
+  /** öffentlicher Infotext (nicht die privaten Notizen) */
+  public_info: string | null;
+  polygon: LatLng[] | null;
+  center: LatLng | null;
+  area: number | null;
+  self_pick: boolean | null;
+  vis: PublicVisibility;
+};
 
 export function meadowVisibility(account: VisibilityOverride, m: RawMeadow | null | undefined) {
   return resolveVisibility(account, m?.visibility ?? null);
@@ -118,6 +142,7 @@ export function filterTree(t: RawTree, meadow: RawMeadow | null, account: Visibi
     self_pick: vis.selfPick ? pick : null,
     photos: vis.photos,
     yields: vis.yields,
+    cover_photo_id: t.cover_photo_id ?? null,
     vis,
   };
 }
@@ -129,6 +154,8 @@ export function filterMeadow(m: RawMeadow, account: VisibilityOverride, full = f
   return {
     id: m.id,
     name: m.name,
+    short_id: m.short_id ?? null,
+    public_info: m.public_info?.trim() || null,
     polygon: shape.polygon,
     center: shape.center,
     area: vis.position === 'hidden' || m.polygon.length < 3 ? null : polygonArea(m.polygon),

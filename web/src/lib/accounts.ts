@@ -9,7 +9,8 @@ import { revokeAllSessions } from './auth/sessions';
 import { db, withWriteTx } from './db';
 import { emailTokens, usernameRedirects, users, type UserRow } from './db/schema';
 import { env } from './env';
-import { mailEnabled, sendMail } from './mail';
+import { changedEmailVerify, passwordChangedEmail, resetEmail, verifyEmail } from './email/messages';
+import { mailCtx, mailEnabled, sendMail } from './mail';
 
 export type Result<T = void> = { ok: true; value: T } | { ok: false; error: string; field?: string };
 
@@ -145,7 +146,7 @@ export async function changeEmail(userId: string, password: string, email: strin
   const [taken] = await db.select({ id: users.id }).from(users).where(eq(users.email, e)).limit(1);
   if (taken && taken.id !== userId) return fail('Diese E-Mail-Adresse wird bereits verwendet.', 'email');
   await db.update(users).set({ email: e, email_verified_at: null, updated_at: new Date() }).where(eq(users.id, userId));
-  if (mailEnabled()) await sendVerificationMail({ ...u, email: e }).catch(() => {});
+  if (mailEnabled()) await sendVerificationMail({ ...u, email: e }, true).catch(() => {});
   return ok(undefined);
 }
 
@@ -158,7 +159,8 @@ export async function deleteAccount(userId: string, password: string): Promise<R
     // Bäume anderer, die auf eigenen Flächen stehen, gibt es nicht (Bäume gehören dem Flächeneigentümer).
     await tx.delete(users).where(eq(users.id, userId));
   });
-  return ok({ photoKeys: [...keys].map((r) => r.file_key) });
+  // Profilbild liegt im selben Speicher und wird mit entfernt
+  return ok({ photoKeys: [...keys.map((r) => r.file_key), ...(u.avatar_key ? [u.avatar_key] : [])] });
 }
 
 // ───────────────────────── E-Mail-Tokens ─────────────────────────
@@ -169,13 +171,9 @@ async function createEmailToken(userId: string, purpose: 'verify' | 'reset', hou
   return token;
 }
 
-export async function sendVerificationMail(u: Pick<UserRow, 'id' | 'email' | 'display_name'>) {
+export async function sendVerificationMail(u: Pick<UserRow, 'id' | 'email' | 'display_name' | 'username'>, changed = false) {
   const token = await createEmailToken(u.id, 'verify', 72);
-  await sendMail(
-    u.email,
-    `${env.instanceName}: E-Mail-Adresse bestätigen`,
-    `Hallo ${u.display_name},\n\nbitte bestätige deine E-Mail-Adresse für ${env.instanceName}:\n${env.baseUrl}/verify/${token}\n\nDer Link ist 72 Stunden gültig.\n`,
-  );
+  await sendMail(u.email, (changed ? changedEmailVerify : verifyEmail)(u, `${env.baseUrl}/verify/${token}`, mailCtx()));
 }
 
 export async function sendResetMail(identifier: string) {
@@ -183,11 +181,7 @@ export async function sendResetMail(identifier: string) {
   const [u] = await db.select().from(users).where(id.includes('@') ? eq(users.email, id) : eq(users.username, id)).limit(1);
   if (!u || u.disabled_at) return; // keine Auskunft, ob ein Konto existiert
   const token = await createEmailToken(u.id, 'reset', 2);
-  await sendMail(
-    u.email,
-    `${env.instanceName}: Passwort zurücksetzen`,
-    `Hallo ${u.display_name},\n\nüber diesen Link kannst du ein neues Passwort setzen:\n${env.baseUrl}/reset/${token}\n\nDer Link ist 2 Stunden gültig. Falls du das nicht angefordert hast, kannst du diese Mail ignorieren.\n`,
-  );
+  await sendMail(u.email, resetEmail(u, `${env.baseUrl}/reset/${token}`, mailCtx()));
 }
 
 async function consumeToken(token: string, purpose: 'verify' | 'reset') {
@@ -212,5 +206,9 @@ export async function resetPasswordWithToken(token: string, password: string): P
   if (!userId) return fail('Der Link ist ungültig oder abgelaufen.');
   await db.update(users).set({ password_hash: await hashPassword(password), updated_at: new Date() }).where(eq(users.id, userId));
   await revokeAllSessions(userId);
+  if (mailEnabled()) {
+    const [u] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+    if (u) await sendMail(u.email, passwordChangedEmail(u, mailCtx())).catch((e) => console.warn('[PomoKat] Hinweis-Mail fehlgeschlagen', e));
+  }
   return ok(undefined);
 }

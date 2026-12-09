@@ -7,6 +7,7 @@ import { Icon } from '@/components/Icon';
 import { Map } from '@/components/map/Map';
 import { requireUser } from '@/lib/auth/current';
 import { canEdit } from '@/lib/data/access';
+import { ensureMeadowShortId } from '@/lib/data/mutate';
 import { getMeadow, getUserSettings, listTrees, yieldsBy } from '@/lib/data/queries';
 
 export default async function MeadowPage(props: PageProps<'/app/meadows/[id]'>) {
@@ -17,6 +18,7 @@ export default async function MeadowPage(props: PageProps<'/app/meadows/[id]'>) 
   if (!m) notFound();
   const [trees, settings, yields] = await Promise.all([listTrees(user.id, { meadowId: id }), getUserSettings(user.id), yieldsBy(user.id, 'meadow', { meadowId: id })]);
   const editable = canEdit(m.role);
+  const shortId = m.short_id ?? (await ensureMeadowShortId(m.id));
   const undetermined = trees.filter((t) => t.worst_status === 'unbestimmt' || t.worst_status === 'verdacht').length;
   const notCut = trees.filter((t) => notCutSince(t.last_cut, 3)).length;
   const lastLog = trees.map((t) => t.last_log).filter(Boolean).sort().at(-1) ?? null;
@@ -31,6 +33,11 @@ export default async function MeadowPage(props: PageProps<'/app/meadows/[id]'>) 
           <div className="row">
             {m.self_pick ? <PickBadge /> : null}
             {m.role !== 'owner' ? <SharedBadge owner={m.owner_name} role={m.role} /> : null}
+            {shortId ? (
+              <Link href={`/w/${shortId}`} className="badge share" title="Öffentliche Wiesenseite (QR)">
+                <Icon name="earth" size={16} /> Öffentliche Seite
+              </Link>
+            ) : null}
           </div>
         </div>
         {editable ? (
@@ -51,6 +58,9 @@ export default async function MeadowPage(props: PageProps<'/app/meadows/[id]'>) 
             ) : null}
             <Link className="btn ghost" href={`/app/work?meadow=${id}`}>
               <Icon name="clock-outline" /> Stunden
+            </Link>
+            <Link className="btn ghost" href={`/app/plaques?meadow=${id}`}>
+              <Icon name="qrcode" /> Plaketten
             </Link>
           </div>
         ) : null}
@@ -73,6 +83,11 @@ export default async function MeadowPage(props: PageProps<'/app/meadows/[id]'>) 
             {m.owner_info && editable ? <KV k="Eigentümer/Adresse (privat)" v={m.owner_info} /> : null}
           </dl>
           {m.notes ? <p style={{ marginTop: 12, whiteSpace: 'pre-wrap' }}>{m.notes}</p> : null}
+          {m.public_info ? (
+            <p className="small" style={{ marginTop: 12, whiteSpace: 'pre-wrap' }}>
+              <b>Öffentlicher Text:</b> {m.public_info}
+            </p>
+          ) : null}
         </div>
       </div>
       <section className="card">

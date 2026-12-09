@@ -12,11 +12,14 @@ Technik: Next.js 16 (App Router, TypeScript strict), PostgreSQL mit Drizzle ORM,
 - **Datenverwaltung wie in der App:** Flächen, Bäume, Sorten am Baum mit Bestimmung und Bestimmungsfotos, Sortenkatalog mit eigenen Sorten, Schnellerfassung, Erträge (auch Vorjahre), Einträge bearbeiten und löschen, Foto-Zeitstrahl mit Vergleich, Sammel-Einsatz, Diktat über die Web Speech API.
 - **Auswertungen:** Filter (z. B. „> 3 Jahre ohne Schnitt“, „Pflückreife im Oktober“, „Bestimmung offen“, „Selbstpflücken“), Ertragsverlauf nach Sorte, Fläche und Baum, Arbeitsstunden pro Person und Fläche.
 - **Export:** GeoJSON (QGIS, Behörden), CSV und vollständige Datensicherung.
-- **QR-Plaketten:** Kurz-URL `/b/<short_id>`, PDF/SVG einzeln oder als A4-Bogen (85 × 55 mm), Baum-ID im Klartext.
+- **QR-Plaketten:** für Bäume (Kurz-URL `/b/<short_id>`, Sorte groß aufgedruckt) und für ganze Wiesen (`/w/<short_id>`), PDF/SVG einzeln oder als A4-Bogen (85 × 55 mm).
+- **Öffentliche Wiesenseite `/w/<short_id>`** mit Karte, Sorten, Reifekalender („Was ist wann reif?“), allen öffentlichen Bäumen und optionalem öffentlichen Text.
+- **Profilbilder:** eigenes Profilbild für die Profilseite; je Baum ein Foto als Profilbild der Infoseite.
 - **Profilseite `/<username>`** aus Kacheln (Über mich, Kennzahlen, Karte, Ernte, Bäume, Sorten, Flächen, Selbstpflücken), jeweils ein/aus, sortierbar, öffentlich/privat. Komplett privates Profil möglich (404 für Fremde).
 - **Sichtbarkeit:** Standard privat. Vererbung Konto → Fläche → Baum mit Hauptschalter, Position exakt/ungefähr/gar nicht, Fotos, Ertragsdaten, Selbstpflücken. Pflegenotizen, Eigentümer-/Adressangaben und Anmeldedaten sind nie öffentlich.
 - **Freigaben:** Flächen (inkl. aller Bäume darauf) und einzelne Bäume per Username zum Lesen oder Bearbeiten.
-- **Administration:** Konten sperren, Admin-Rolle vergeben. Das erste Konto einer Instanz wird Administrator.
+- **Administration:** Konten sperren, Admin-Rolle vergeben, E-Mails (Markdown, mit Vorschau und Testmail) an alle oder ausgewählte Konten senden.
+- **E-Mails** als gestaltetes HTML mit Textfassung (Bestätigung, Passwort-Reset, Hinweis bei Passwortänderung, Admin-Nachrichten); das Logo ist eingebettet, es wird nichts nachgeladen. Das erste Konto einer Instanz wird Administrator.
 
 ## Selbst hosten
 

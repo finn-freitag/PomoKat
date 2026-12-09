@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 
 import { BONITUR, formatDate, LOG_TYPES, todayIso, type LogType } from '@pomokat/shared';
-import { Chips, DictationTextarea, Field } from '@/components/edit';
+import { DictationTextarea, Field } from '@/components/edit';
 import { Icon } from '@/components/Icon';
 import { addLog, deleteRecord, updateRecord } from '../../actions';
 
@@ -69,19 +69,28 @@ export function YieldEntry({ treeId, grafts }: { treeId: string; grafts: { id: s
   const router = useRouter();
   const thisYear = new Date().getFullYear();
   const [year, setYear] = useState(thisYear);
+  const [custom, setCustom] = useState(false);
+  const [customYear, setCustomYear] = useState('');
   const [kg, setKg] = useState('');
   const [graft, setGraft] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
+  const presets = [thisYear, thisYear - 1, thisYear - 2, thisYear - 3];
+
   function save(bonitur: number | null) {
+    if (custom) {
+      const y = Number(customYear);
+      if (!Number.isInteger(y) || y < 1900 || y > thisYear) return setMsg(`Bitte ein Jahr zwischen 1900 und ${thisYear} eintragen.`);
+    }
     const k = kg ? Number(kg.replace(',', '.')) : null;
     if (k != null && (!Number.isFinite(k) || k < 0)) return setMsg('Ungültige kg-Angabe');
     if (bonitur == null && k == null) return setMsg('Bitte Bonitur wählen oder kg eintragen.');
+    const y = custom ? Number(customYear) : year;
     start(async () => {
-      const date = year === thisYear ? todayIso() : `${year}-09-30`;
+      const date = y === thisYear ? todayIso() : `${y}-09-30`;
       const r = await addLog(treeId, { type: 'ertrag', date, bonitur, kg: k, graft_id: graft });
-      setMsg(r.ok ? `Ertrag ${year} gespeichert.` : (r.error ?? 'Fehler'));
+      setMsg(r.ok ? `Ertrag ${y} gespeichert.` : (r.error ?? 'Fehler'));
       if (r.ok) {
         setKg('');
         router.refresh();
@@ -93,8 +102,46 @@ export function YieldEntry({ treeId, grafts }: { treeId: string; grafts: { id: s
     <div className="card stack">
       <div className="row-between">
         <h3 style={{ margin: 0 }}>Ertrag / Behang</h3>
-        <Chips options={[thisYear, thisYear - 1, thisYear - 2, thisYear - 3].map((y) => ({ value: y, label: String(y) }))} value={year} onChange={(v) => v && setYear(v)} />
+        <div className="chips">
+          {presets.map((y) => (
+            <button
+              key={y}
+              type="button"
+              className="chip"
+              aria-pressed={!custom && year === y}
+              onClick={() => {
+                setCustom(false);
+                setYear(y);
+              }}>
+              {y}
+            </button>
+          ))}
+          <button type="button" className="chip" aria-pressed={custom} onClick={() => setCustom(true)}>
+            Anderes Jahr …
+          </button>
+        </div>
       </div>
+      {custom ? (
+        <div className="row">
+          <label className="label" htmlFor="yield-year">
+            Jahr
+          </label>
+          <input
+            id="yield-year"
+            className="input"
+            style={{ maxWidth: 140 }}
+            type="number"
+            inputMode="numeric"
+            min={1900}
+            max={thisYear}
+            placeholder={String(thisYear - 4)}
+            value={customYear}
+            onChange={(e) => setCustomYear(e.target.value)}
+            autoFocus
+          />
+          <span className="hint">Bonitur oder kg danach wie gewohnt eintragen.</span>
+        </div>
+      ) : null}
       <div className="bonitur">
         {BONITUR.map((b) => (
           <button key={b.value} type="button" disabled={pending} onClick={() => save(b.value)} aria-label={`Bonitur ${b.value}: ${b.label}`}>
@@ -120,7 +167,7 @@ export function YieldEntry({ treeId, grafts }: { treeId: string; grafts: { id: s
         </button>
       </div>
       <p className="hint" style={{ margin: 0 }}>
-        Ein Klick auf die Bonitur speichert (mit eingetragenen kg). Vorjahre über die Jahresauswahl nachtragen.
+        Ein Klick auf die Bonitur speichert (mit eingetragenen kg). Vorjahre über die Jahresauswahl nachtragen – ältere über „Anderes Jahr“.
       </p>
       {msg ? <div className="alert info">{msg}</div> : null}
     </div>

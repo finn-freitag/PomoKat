@@ -4,9 +4,11 @@ import { sql } from 'drizzle-orm';
 
 import { normalizeProfile, type ProfileSettings, type VisibilityOverride } from '@pomokat/shared';
 import { db } from '../db';
-import { filterMeadow, filterTree, treeVisibility, type PublicMeadow, type PublicTree, type RawGraft, type RawMeadow, type RawTree } from './publicFilter';
+import { filterMeadow, filterTree, meadowVisibility, treeVisibility, type PublicMeadow, type PublicTree, type RawGraft, type RawMeadow, type RawTree } from './publicFilter';
 
-const TREE_COLS = sql`t.id, t.short_id, t.label, t.meadow_id, t.lat, t.lng, t.planting_year, t.stem_form, t.sponsorship, t.visibility, t.self_pick, t.owner_id`;
+const TREE_COLS = sql`t.id, t.short_id, t.label, t.meadow_id, t.lat, t.lng, t.planting_year, t.stem_form, t.sponsorship, t.visibility, t.self_pick, t.owner_id,
+  (SELECT p.id FROM photos p WHERE p.id = t.cover_photo_id AND p.tree_id = t.id AND p.deleted_at IS NULL AND p.file_key IS NOT NULL) AS cover_photo_id`;
+const MEADOW_COLS = sql`m.id, m.name, m.polygon, m.visibility, m.self_pick, m.short_id, m.public_info, m.owner_id`;
 
 async function graftsFor(treeIds: string[]): Promise<RawGraft[]> {
   if (!treeIds.length) return [];
@@ -16,10 +18,10 @@ async function graftsFor(treeIds: string[]): Promise<RawGraft[]> {
     WHERE g.deleted_at IS NULL AND g.tree_id IN ${sql`(${sql.join(treeIds.map((i) => sql`${i}`), sql`, `)})`}`)) as unknown as RawGraft[];
 }
 
-export type OwnerInfo = { id: string; username: string; display_name: string; default_visibility: VisibilityOverride; profile: ProfileSettings };
+export type OwnerInfo = { id: string; username: string; display_name: string; avatar_key: string | null; default_visibility: VisibilityOverride; profile: ProfileSettings };
 
 export async function getOwner(userId: string): Promise<OwnerInfo | null> {
-  const [u] = await db.execute<OwnerInfo>(sql`SELECT id, username, display_name, default_visibility, profile FROM users WHERE id = ${userId} AND disabled_at IS NULL`);
+  const [u] = await db.execute<OwnerInfo>(sql`SELECT id, username, display_name, avatar_key, default_visibility, profile FROM users WHERE id = ${userId} AND disabled_at IS NULL`);
   return u ? { ...u, profile: normalizeProfile(u.profile) } : null;
 }
 
@@ -30,7 +32,7 @@ export async function publicTreeByShortId(shortId: string, viewerId: string | nu
   const owner = await getOwner(t.owner_id);
   if (!owner) return null;
   const [m] = t.meadow_id
-    ? await db.execute<RawMeadow>(sql`SELECT id, name, polygon, visibility, self_pick FROM meadows WHERE id = ${t.meadow_id} AND deleted_at IS NULL`)
+    ? await db.execute<RawMeadow>(sql`SELECT ${MEADOW_COLS} FROM meadows m WHERE m.id = ${t.meadow_id} AND m.deleted_at IS NULL`)
     : [];
   const access = viewerId ? await hasTreeAccess(viewerId, t) : false;
   const tree = filterTree(t, m ?? null, owner.default_visibility, await graftsFor([t.id]), access);
@@ -43,7 +45,44 @@ export async function publicTreeByShortId(shortId: string, viewerId: string | nu
   if (tree?.yields) {
     yields = await db.execute(sql`SELECT CAST(substr(date,1,4) AS int) AS year, MAX(bonitur) AS bonitur, SUM(kg) AS kg FROM logs WHERE tree_id = ${t.id} AND type = 'ertrag' AND deleted_at IS NULL GROUP BY year ORDER BY year`);
   }
-  return { shortId: t.short_id, tree, owner: { username: owner.username, display_name: owner.display_name, profileVisible }, photos, yields, access, treeId: t.id };
+  const meadowPublic = !!(m && (access || meadowVisibility(owner.default_visibility, m).listed));
+  return {
+    shortId: t.short_id,
+    tree,
+    owner: { id: owner.id, username: owner.username, display_name: owner.display_name, avatar_key: owner.avatar_key, profileVisible },
+    photos,
+    yields,
+    access,
+    treeId: t.id,
+    meadowShortId: meadowPublic ? (m!.short_id ?? null) : null,
+  };
+}
+
+/** Öffentliche Wiesenseite /w/<short_id>: Fläche mit allen öffentlichen Bäumen. */
+export async function publicMeadowByShortId(shortId: string, viewerId: string | null) {
+  const [m] = await db.execute<RawMeadow & { owner_id: string }>(sql`SELECT ${MEADOW_COLS} FROM meadows m WHERE m.short_id = ${shortId} AND m.deleted_at IS NULL`);
+  if (!m) return null;
+  const owner = await getOwner(m.owner_id);
+  if (!owner) return null;
+  const access =
+    !!viewerId &&
+    (viewerId === m.owner_id || (await db.execute(sql`SELECT 1 FROM shares WHERE target_user_id = ${viewerId} AND scope = 'meadow' AND scope_id = ${m.id}`)).length > 0);
+  const meadow = filterMeadow(m, owner.default_visibility, access);
+  const profileVisible = owner.profile.mode === 'public';
+  const ownerOut = { id: owner.id, username: owner.username, display_name: owner.display_name, avatar_key: owner.avatar_key, profileVisible };
+  if (!meadow) return { meadow: null, trees: [] as PublicTree[], yields: [], owner: ownerOut, access, meadowId: m.id };
+  const raw = await db.execute<RawTree>(sql`SELECT ${TREE_COLS} FROM trees t WHERE t.meadow_id = ${m.id} AND t.deleted_at IS NULL ORDER BY length(t.label) NULLS LAST, t.label, t.created_at`);
+  const grafts = await graftsFor(raw.map((t) => t.id));
+  const trees = raw.map((t) => filterTree(t, m, owner.default_visibility, grafts, access)).filter((t): t is PublicTree => t != null);
+  const yieldIds = trees.filter((t) => t.yields).map((t) => t.id);
+  let yields: { year: number; bonitur: number | null; kg: number | null }[] = [];
+  if (yieldIds.length) {
+    yields = await db.execute(sql`
+      SELECT CAST(substr(date,1,4) AS int) AS year, MAX(bonitur) AS bonitur, SUM(kg) AS kg FROM logs
+      WHERE type = 'ertrag' AND deleted_at IS NULL AND tree_id IN (${sql.join(yieldIds.map((i) => sql`${i}`), sql`, `)})
+      GROUP BY year ORDER BY year`);
+  }
+  return { meadow, trees, yields, owner: ownerOut, access, meadowId: m.id };
 }
 
 async function hasTreeAccess(viewerId: string, t: { id: string; owner_id: string; meadow_id: string | null }) {
@@ -64,7 +103,8 @@ export async function isPhotoPublic(photoId: string): Promise<boolean> {
   if (!r) return false;
   const meadow = r.m_id ? ({ id: r.m_id, name: '', polygon: [], visibility: r.m_visibility, self_pick: r.m_self_pick } as RawMeadow) : null;
   const v = treeVisibility(r.default_visibility, meadow, r);
-  return v.listed && v.photos;
+  // Das Profilbild eines öffentlichen Baums ist immer sichtbar, die übrigen Fotos nur mit Freigabe
+  return v.listed && (v.photos || r.cover_photo_id === photoId);
 }
 
 export type ProfileData = {
@@ -80,7 +120,7 @@ export type ProfileData = {
 export async function profileData(owner: OwnerInfo, viewerId: string | null): Promise<ProfileData> {
   const isOwner = viewerId === owner.id;
   const trees = await db.execute<RawTree>(sql`SELECT ${TREE_COLS} FROM trees t WHERE t.owner_id = ${owner.id} AND t.deleted_at IS NULL ORDER BY lower(t.label), t.created_at`);
-  const meadows = await db.execute<RawMeadow>(sql`SELECT id, name, polygon, visibility, self_pick FROM meadows WHERE owner_id = ${owner.id} AND deleted_at IS NULL ORDER BY lower(name)`);
+  const meadows = await db.execute<RawMeadow>(sql`SELECT ${MEADOW_COLS} FROM meadows m WHERE m.owner_id = ${owner.id} AND m.deleted_at IS NULL ORDER BY lower(m.name)`);
   let sharedTrees = new Set<string>();
   let sharedMeadows = new Set<string>();
   if (viewerId && !isOwner) {

@@ -7,7 +7,7 @@ import { useEffect, useRef } from 'react';
 
 import { resolveTileSource, STATUS_MARKER_COLORS, tileUrl, type DeterminationStatus, type LatLng } from '@pomokat/shared';
 
-export type MapTree = { id: string; lat: number; lng: number; label: string | null; status: DeterminationStatus | null; pick?: boolean; selected?: boolean; title?: string };
+export type MapTree = { id: string; lat: number; lng: number; label: string | null; status: DeterminationStatus | null; pick?: boolean; selected?: boolean; title?: string; /** Öffentliche Seiten: Klick öffnet diese Seite */ href?: string };
 export type MapMeadow = { id: string; name: string; color: string; polygon: LatLng[] };
 export type MapMarker = { lat: number; lng: number; title: string };
 export type MapMode = 'view' | 'place' | 'draw';
@@ -126,7 +126,10 @@ export default function LeafletMap(props: Props) {
       const html = `<div class="map-tree${t.status ? '' : ' nostatus'}${t.pick ? ' pick' : ''}" style="position:relative;width:${size}px;height:${size}px;background:${fill};color:${textCol};border-color:${t.selected ? '#B3261E' : '#16130F'}">${esc((t.label ?? '').slice(0, 4))}</div>`;
       const icon = L.divIcon({ className: 'map-tree-hit', html, iconSize: [48, 48], iconAnchor: [24, 24] });
       const marker = L.marker([t.lat, t.lng], { icon, keyboard: false, interactive, zIndexOffset: t.selected ? 1000 : 0, title: t.title ?? t.label ?? '' });
-      marker.on('click', () => propsRef.current.onTreeClick?.(t.id));
+      marker.on('click', () => {
+        if (t.href) window.location.assign(t.href);
+        else propsRef.current.onTreeClick?.(t.id);
+      });
       marker.addTo(data);
     }
   }

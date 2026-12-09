@@ -6,11 +6,11 @@ import { useMemo, useState, useTransition } from 'react';
 import { formatDate, MONTHS, PHOTO_KINDS, photoKindLabel, type PhotoKind } from '@pomokat/shared';
 import { Icon } from '@/components/Icon';
 import type { PhotoItem } from '@/lib/data/queries';
-import { deleteRecord, updateRecord } from '../../../actions';
+import { deleteRecord, setTreeCover, updateRecord } from '../../../actions';
 
 const src = (id: string) => `/api/v1/photos/${id}/file`;
 
-export function PhotoTimeline({ photos, editable }: { photos: PhotoItem[]; editable: boolean }) {
+export function PhotoTimeline({ photos, editable, treeId, coverId }: { photos: PhotoItem[]; editable: boolean; treeId: string; coverId: string | null }) {
   const router = useRouter();
   const [kind, setKind] = useState<PhotoKind | null>(null);
   const [compare, setCompare] = useState<string[]>([]);
@@ -91,6 +91,7 @@ export function PhotoTimeline({ photos, editable }: { photos: PhotoItem[]; edita
                     {photoKindLabel(p.kind)}
                     {p.caption ? ` · ${p.caption}` : ''}
                   </span>
+                  {p.id === coverId ? <span className="badge-cover">Profilbild</span> : null}
                 </button>
                 <label style={{ position: 'absolute', top: 6, left: 6, background: 'rgba(255,255,255,.9)', borderRadius: 6, padding: 2, display: 'flex' }} title="Zum Vergleich auswählen">
                   <input type="checkbox" checked={compare.includes(p.id)} onChange={() => toggleCompare(p.id)} style={{ width: 22, height: 22 }} />
@@ -109,6 +110,30 @@ export function PhotoTimeline({ photos, editable }: { photos: PhotoItem[]; edita
               {formatDate(open.taken_at)}
               {open.user_name ? ` · ${open.user_name}` : ''}
             </span>
+            {editable && open.has_file ? (
+              <div className="row-between card soft" style={{ padding: 12 }}>
+                <span className="small">
+                  {open.id === coverId ? (
+                    <b>Dieses Foto ist das Profilbild des Baums.</b>
+                  ) : (
+                    <>Das Profilbild erscheint oben auf der Infoseite hinter dem QR-Code (sofern der Baum öffentlich ist) – auch wenn die übrigen Fotos privat bleiben.</>
+                  )}
+                </span>
+                <button
+                  type="button"
+                  className="btn secondary compact"
+                  disabled={pending}
+                  onClick={() =>
+                    start(async () => {
+                      await setTreeCover(treeId, open.id === coverId ? null : open.id);
+                      setOpen(null);
+                      router.refresh();
+                    })
+                  }>
+                  <Icon name="image-outline" size={20} /> {open.id === coverId ? 'Profilbild entfernen' : 'Als Profilbild verwenden'}
+                </button>
+              </div>
+            ) : null}
             {editable ? <PhotoEdit photo={open} pending={pending} onSave={(f) => start(async () => { await updateRecord('photos', open.id, f); setOpen(null); router.refresh(); })} onDelete={() => { if (window.confirm('Foto löschen?')) start(async () => { await deleteRecord('photos', open.id); setOpen(null); router.refresh(); }); }} /> : null}
             <button className="btn secondary" onClick={() => setOpen(null)}>
               Schließen

@@ -28,7 +28,7 @@ export default function PlaquesScreen() {
     <Screen footer={<Button title={busy ? 'Erzeuge PDF …' : 'PDF erzeugen und teilen'} icon="share-variant" big onPress={make} disabled={busy} />}>
       <Stack.Screen options={{ title: 'QR-Plaketten' }} />
       <T muted size={font.small}>
-        Jede Plakette (85 × 55 mm) zeigt QR-Code und Baum-ID. Der QR-Code führt zur öffentlichen Infoseite – sie aktualisiert sich, wenn die Sorte später bestimmt wird. Bäume müssen synchronisiert sein.
+        Jede Plakette (85 × 55 mm) zeigt QR-Code und groß die Sorte. Der QR-Code führt zur öffentlichen Infoseite – sie aktualisiert sich, wenn die Sorte später bestimmt wird. Bäume müssen synchronisiert sein.
       </T>
       <Card>
         <Field label="Bäume">

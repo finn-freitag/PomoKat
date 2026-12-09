@@ -39,11 +39,13 @@ export type MeadowItem = {
   tree_count: number;
   area: number;
   created_at: string;
+  short_id: string | null;
+  public_info: string | null;
 };
 
 export async function listMeadows(userId: string): Promise<MeadowItem[]> {
   const rows = await db.execute<Omit<MeadowItem, 'area'>>(sql`
-    SELECT m.id, m.name, m.notes, m.owner_info, m.polygon, m.color, m.visibility, m.self_pick, m.owner_id, m.created_at,
+    SELECT m.id, m.name, m.notes, m.owner_info, m.polygon, m.color, m.visibility, m.self_pick, m.owner_id, m.created_at, m.short_id, m.public_info,
       u.display_name AS owner_name, u.username AS owner_username, ${meadowRoleSql(userId)} AS role,
       (SELECT COUNT(*)::int FROM trees t WHERE t.meadow_id = m.id AND t.deleted_at IS NULL) AS tree_count
     FROM meadows m JOIN users u ON u.id = m.owner_id
@@ -85,6 +87,8 @@ export type TreeItem = {
   last_cut: string | null;
   last_log: string | null;
   photo_count: number;
+  /** Profilbild des Baums (nur wenn das Foto noch existiert) */
+  cover_photo_id: string | null;
   pick_allowed: boolean;
   created_at: string;
   updated_at: string;
@@ -110,7 +114,8 @@ function treeSummarySql(userId: string) {
          WHERE g.tree_id = t.id AND g.deleted_at IS NULL AND v.ripening_month IS NOT NULL) AS ripening_months,
       (SELECT MAX(date) FROM logs l WHERE l.tree_id = t.id AND l.deleted_at IS NULL AND l.type IN (${CUT_LIST})) AS last_cut,
       (SELECT MAX(date) FROM logs l WHERE l.tree_id = t.id AND l.deleted_at IS NULL) AS last_log,
-      (SELECT COUNT(*)::int FROM photos p WHERE p.tree_id = t.id AND p.deleted_at IS NULL) AS photo_count
+      (SELECT COUNT(*)::int FROM photos p WHERE p.tree_id = t.id AND p.deleted_at IS NULL) AS photo_count,
+      (SELECT p.id FROM photos p WHERE p.id = t.cover_photo_id AND p.tree_id = t.id AND p.deleted_at IS NULL AND p.file_key IS NOT NULL) AS cover_photo_id
     FROM trees t
     JOIN users u ON u.id = t.owner_id
     LEFT JOIN meadows m ON m.id = t.meadow_id AND m.deleted_at IS NULL

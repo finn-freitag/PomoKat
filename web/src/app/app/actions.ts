@@ -5,7 +5,7 @@ import { revalidatePath } from 'next/cache';
 
 import { MEADOW_COLORS, pointInPolygon, type LatLng, type LogType, type PushChange, type SyncTable } from '@pomokat/shared';
 import { db } from '@/lib/db';
-import { canEdit, meadowVisibleSql } from '@/lib/data/access';
+import { canEdit, meadowRole, meadowVisibleSql, treeRole } from '@/lib/data/access';
 import { currentActor } from '@/lib/data/actor';
 import { MutationError, mutate } from '@/lib/data/mutate';
 import { uuid } from '@/lib/ids';
@@ -183,3 +183,27 @@ export async function createPhoto(treeId: string, meta: { kind: string; caption?
   const r = await run([{ table: 'photos', id, fields: { tree_id: treeId, kind: meta.kind, caption: meta.caption ?? null, graft_id: meta.graft_id ?? null, log_id: meta.log_id ?? null, taken_at: meta.taken_at ?? ts, created_at: ts, updated_at: ts } }]);
   return r.ok ? { ok: true, id } : r;
 }
+
+/** Foto als Profilbild des Baums (öffentliche Infoseite, Listen) festlegen oder entfernen. */
+export async function setTreeCover(treeId: string, photoId: string | null): Promise<ActionResult> {
+  const actor = await currentActor();
+  if (!canEdit(await treeRole(db, actor.id, treeId))) return { ok: false, error: 'Keine Berechtigung' };
+  if (photoId) {
+    const rows = await db.execute(sql`SELECT 1 FROM photos WHERE id = ${photoId} AND tree_id = ${treeId} AND deleted_at IS NULL AND file_key IS NOT NULL`);
+    if (!rows.length) return { ok: false, error: 'Foto nicht gefunden' };
+  }
+  await db.execute(sql`UPDATE trees SET cover_photo_id = ${photoId} WHERE id = ${treeId}`);
+  revalidatePath('/app', 'layout');
+  return { ok: true };
+}
+
+/** Öffentlicher Infotext der Wiesenseite (im Gegensatz zu den Notizen öffentlich). */
+export async function setMeadowPublicInfo(meadowId: string, text: string): Promise<ActionResult> {
+  const actor = await currentActor();
+  if (!canEdit(await meadowRole(db, actor.id, meadowId))) return { ok: false, error: 'Keine Berechtigung' };
+  const t = text.trim().slice(0, 4000) || null;
+  await db.execute(sql`UPDATE meadows SET public_info = ${t} WHERE id = ${meadowId}`);
+  revalidatePath('/app', 'layout');
+  return { ok: true };
+}
+
