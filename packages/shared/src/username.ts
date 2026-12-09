@@ -34,8 +34,8 @@ export function validateUsername(input: string): UsernameError | null {
 }
 
 export const USERNAME_ERROR_TEXT: Record<UsernameError, string> = {
-  length: `Der Username muss ${USERNAME_MIN}–${USERNAME_MAX} Zeichen lang sein.`,
+  length: `Der Benutzername muss ${USERNAME_MIN}–${USERNAME_MAX} Zeichen lang sein.`,
   chars: 'Erlaubt sind nur Kleinbuchstaben a–z, Ziffern, Bindestrich und Unterstrich.',
-  edge: 'Der Username darf nicht mit - oder _ beginnen oder enden.',
-  reserved: 'Dieser Username ist reserviert.',
+  edge: 'Der Benutzername darf nicht mit - oder _ beginnen oder enden.',
+  reserved: 'Dieser Benutzername ist reserviert.',
 };

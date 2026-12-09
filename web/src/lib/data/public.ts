@@ -7,6 +7,7 @@ import { db } from '../db';
 import { filterMeadow, filterTree, meadowVisibility, treeVisibility, type PublicMeadow, type PublicTree, type RawGraft, type RawMeadow, type RawTree } from './publicFilter';
 
 const TREE_COLS = sql`t.id, t.short_id, t.label, t.meadow_id, t.lat, t.lng, t.planting_year, t.stem_form, t.sponsorship, t.visibility, t.self_pick, t.owner_id,
+  t.species, t.tree_status, t.status_date, t.planting_year_estimated, t.trunk_circumference_cm, t.tree_height_m, t.crown_diameter_m,
   (SELECT p.id FROM photos p WHERE p.id = t.cover_photo_id AND p.tree_id = t.id AND p.deleted_at IS NULL AND p.file_key IS NOT NULL) AS cover_photo_id`;
 const MEADOW_COLS = sql`m.id, m.name, m.polygon, m.visibility, m.self_pick, m.short_id, m.public_info, m.owner_id`;
 
@@ -73,7 +74,8 @@ export async function publicMeadowByShortId(shortId: string, viewerId: string | 
   if (!meadow) return { meadow: null, trees: [] as PublicTree[], yields: [], owner: ownerOut, access, meadowId: m.id };
   const raw = await db.execute<RawTree>(sql`SELECT ${TREE_COLS} FROM trees t WHERE t.meadow_id = ${m.id} AND t.deleted_at IS NULL ORDER BY length(t.label) NULLS LAST, t.label, t.created_at`);
   const grafts = await graftsFor(raw.map((t) => t.id));
-  const trees = raw.map((t) => filterTree(t, m, owner.default_visibility, grafts, access)).filter((t): t is PublicTree => t != null);
+  // Abgegangene Bäume stehen nicht mehr auf der Fläche
+  const trees = raw.map((t) => filterTree(t, m, owner.default_visibility, grafts, access)).filter((t): t is PublicTree => t != null && !t.gone);
   const yieldIds = trees.filter((t) => t.yields).map((t) => t.id);
   let yields: { year: number; bonitur: number | null; kg: number | null }[] = [];
   if (yieldIds.length) {
@@ -134,7 +136,7 @@ export async function profileData(owner: OwnerInfo, viewerId: string | null): Pr
   for (const t of trees) {
     const full = isOwner || sharedTrees.has(t.id) || (t.meadow_id != null && sharedMeadows.has(t.meadow_id));
     const f = filterTree(t, t.meadow_id ? (mById.get(t.meadow_id) ?? null) : null, owner.default_visibility, grafts, full);
-    if (f) outTrees.push(f);
+    if (f && !f.gone) outTrees.push(f);
   }
   const outMeadows: PublicMeadow[] = [];
   for (const m of meadows) {

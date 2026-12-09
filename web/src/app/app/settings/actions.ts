@@ -28,13 +28,17 @@ export async function saveUsernameAction(_: FormState, fd: FormData): Promise<Fo
   const r = await changeUsername(a.user.id, s(fd, 'username'));
   if (!r.ok) return { error: r.error };
   revalidatePath('/', 'layout');
-  return { ok: 'Username geändert. Der alte Name bleibt reserviert und leitet auf dein Profil weiter.' };
+  return { ok: 'Benutzername geändert. Der alte Name bleibt reserviert und leitet auf dein Profil weiter.' };
 }
 
 export async function saveEmailAction(_: FormState, fd: FormData): Promise<FormState> {
   const a = await requireAuth();
   const r = await changeEmail(a.user.id, s(fd, 'password'), s(fd, 'email'));
   if (!r.ok) return { error: r.error };
+  if (r.value.pending) {
+    revalidatePath('/app/settings');
+    return { ok: 'Fast geschafft: Wir haben einen Bestätigungslink an die neue Adresse geschickt. Die Änderung wird wirksam, sobald du ihn öffnest.' };
+  }
   return { ok: 'E-Mail-Adresse geändert.' };
 }
 
@@ -67,7 +71,7 @@ export async function revokeOthersAction() {
 
 export async function deleteAccountAction(_: FormState, fd: FormData): Promise<FormState> {
   const a = await requireAuth();
-  if (s(fd, 'confirm') !== a.user.username) return { error: 'Bitte zur Bestätigung deinen Username eingeben.' };
+  if (s(fd, 'confirm') !== a.user.username) return { error: 'Bitte zur Bestätigung deinen Benutzernamen eingeben.' };
   const r = await deleteAccount(a.user.id, s(fd, 'password'));
   if (!r.ok) return { error: r.error };
   for (const k of r.value.photoKeys) await deletePhotoFile(k).catch(() => {});

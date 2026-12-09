@@ -36,7 +36,7 @@ export function PlaqueBuilder({ trees, meadows, initialMeadow }: { trees: T[]; m
       <Chips
         options={[
           { value: 'trees', label: `Baum-Plaketten` },
-          { value: 'meadows', label: `Wiesen-Plaketten` },
+          { value: 'meadows', label: `Flächen-Plaketten` },
         ]}
         value={kind}
         onChange={(v) => v && setKind(v as 'trees' | 'meadows')}
@@ -141,7 +141,7 @@ export function PlaqueBuilder({ trees, meadows, initialMeadow }: { trees: T[]; m
                     </span>
                     {m.short_id ? (
                       <a href={`/w/${m.short_id}`} target="_blank" rel="noopener" className="small" onClick={(e) => e.stopPropagation()}>
-                        Wiesenseite
+                        Flächenseite
                       </a>
                     ) : null}
                   </label>

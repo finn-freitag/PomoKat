@@ -3,12 +3,14 @@ import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
 
 import { getDb } from '@/db/db';
-import { listMeadows, listTreeSummaries } from '@/db/repo';
-import { stemFormLabel } from '@/domain/constants';
+import { exportGrafts, getMeadow, listMeadows, listTreeSummaries, meadowReportLogs } from '@/db/repo';
+import { buildCSV, buildGeoJSON, buildGPX, buildGraftCSV, buildKML, buildMeadowReportCSV, exportStamp, polygonArea } from '@pomokat/shared';
 
 /**
- * Export als GeoJSON (QGIS, Behörden, Förderanträge), CSV (Tabellenkalkulation)
- * und vollständige JSON-Datensicherung.
+ * Export als GeoJSON (QGIS, Behörden, Förderanträge), CSV (je Baum oder je
+ * Sorte am Baum), KML (Google Earth), GPX (GPS-Geräte), Maßnahmennachweis je
+ * Fläche und vollständige JSON-Datensicherung. Enthalten sind alle Bäume, die
+ * die App kennt (eigene und freigegebene).
  */
 
 async function shareText(filename: string, mime: string, content: string) {
@@ -27,65 +29,58 @@ async function shareText(filename: string, mime: string, content: string) {
   await Sharing.shareAsync(f.uri, { mimeType: mime, dialogTitle: filename });
 }
 
-const stamp = () => new Date().toISOString().slice(0, 10);
-
 export async function exportGeoJSON() {
   const [trees, meadows] = await Promise.all([listTreeSummaries(), listMeadows()]);
-  const features = [
-    ...meadows
-      .filter((m) => m.polygon.length >= 3)
-      .map((m) => ({
-        type: 'Feature',
-        geometry: { type: 'Polygon', coordinates: [[...m.polygon, m.polygon[0]].map((p) => [p.lng, p.lat])] },
-        properties: { kind: 'flaeche', id: m.id, name: m.name, baeume: m.tree_count, notizen: m.notes },
-      })),
-    ...trees
-      .filter((t) => t.lat != null && t.lng != null)
-      .map((t) => ({
-        type: 'Feature',
-        geometry: { type: 'Point', coordinates: [t.lng, t.lat] },
-        properties: {
-          kind: 'baum',
-          id: t.id,
-          baum_id: t.short_id,
-          nummer: t.label,
-          flaeche: t.meadow_name,
-          sorten: t.varieties,
-          bestimmung: t.worst_status,
-          pflanzjahr: t.planting_year,
-          stammform: stemFormLabel(t.stem_form),
-          unterlage: t.rootstock,
-          letzter_schnitt: t.last_cut,
-          position_quelle: t.position_source,
-          gps_genauigkeit_m: t.gps_accuracy,
-        },
-      })),
-  ];
-  await shareText(`pomokat-${stamp()}.geojson`, 'application/geo+json', JSON.stringify({ type: 'FeatureCollection', features }, null, 2));
-}
-
-function csvCell(v: unknown) {
-  if (v == null) return '';
-  const s = String(v);
-  return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  // Gemeinsames Format mit dem Web-Export (inkl. Selbstpflücken)
+  const geo = buildGeoJSON(
+    trees.map((t) => ({ ...t, self_pick: t.pick_allowed })),
+    meadows.map((m) => ({ id: m.id, name: m.name, polygon: m.polygon, tree_count: m.tree_count, notes: m.notes, self_pick: m.self_pick })),
+  );
+  await shareText(`pomokat-${exportStamp()}.geojson`, 'application/geo+json', JSON.stringify(geo, null, 2));
 }
 
 export async function exportCSV() {
   const trees = await listTreeSummaries();
-  const header = ['Baum-ID', 'Nummer', 'Fläche', 'Sorten', 'Bestimmung', 'Pflanzjahr', 'Stammform', 'Unterlage', 'Letzter Schnitt', 'Breite', 'Länge', 'Notizen'];
-  const rows = trees.map((t) =>
-    [t.short_id, t.label, t.meadow_name, t.varieties, t.worst_status, t.planting_year, stemFormLabel(t.stem_form), t.rootstock, t.last_cut, t.lat?.toFixed(7), t.lng?.toFixed(7), t.notes]
-      .map(csvCell)
-      .join(';'),
-  );
-  // BOM, damit Excel Umlaute korrekt erkennt
-  await shareText(`pomokat-baeume-${stamp()}.csv`, 'text/csv', '﻿' + [header.join(';'), ...rows].join('\n'));
+  await shareText(`pomokat-baeume-${exportStamp()}.csv`, 'text/csv', buildCSV(trees.map((t) => ({ ...t, self_pick: t.pick_allowed }))));
+}
+
+async function exportTreesAndMeadows() {
+  const [trees, meadows] = await Promise.all([listTreeSummaries(), listMeadows()]);
+  return {
+    trees: trees.map((t) => ({ ...t, self_pick: t.pick_allowed })),
+    meadows: meadows.map((m) => ({ id: m.id, name: m.name, polygon: m.polygon, tree_count: m.tree_count, notes: m.notes, self_pick: m.self_pick })),
+  };
+}
+
+export async function exportGraftCSV() {
+  await shareText(`pomokat-sorten-${exportStamp()}.csv`, 'text/csv', buildGraftCSV(await exportGrafts()));
+}
+
+export async function exportKML() {
+  const d = await exportTreesAndMeadows();
+  await shareText(`pomokat-${exportStamp()}.kml`, 'application/vnd.google-earth.kml+xml', buildKML(d.trees, d.meadows));
+}
+
+export async function exportGPX() {
+  const d = await exportTreesAndMeadows();
+  await shareText(`pomokat-${exportStamp()}.gpx`, 'application/gpx+xml', buildGPX(d.trees));
+}
+
+/** Maßnahmennachweis einer Fläche für einen Zeitraum (CSV). */
+export async function exportMeadowReport(meadowId: string, from: string | null, to: string | null) {
+  const [m, meadows] = await Promise.all([getMeadow(meadowId), listMeadows()]);
+  if (!m) return;
+  const logs = await meadowReportLogs(meadowId, from, to);
+  const treeCount = meadows.find((x) => x.id === meadowId)?.tree_count ?? null;
+  const csv = buildMeadowReportCSV({ ...m, tree_count: treeCount, area_m2: m.polygon.length >= 3 ? polygonArea(m.polygon) : null }, logs, from, to);
+  const slug = m.name.normalize('NFKD').replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'flaeche';
+  await shareText(`massnahmen-${slug}-${exportStamp()}.csv`, 'text/csv', csv);
 }
 
 export async function exportBackup() {
   const db = await getDb();
-  const tables = ['meadows', 'trees', 'varieties', 'grafts', 'logs', 'photos'];
+  const tables = ['meadows', 'trees', 'varieties', 'grafts', 'determinations', 'logs', 'photos', 'tasks'];
   const data: Record<string, unknown[]> = {};
   for (const t of tables) data[t] = await db.getAllAsync(`SELECT * FROM ${t}`);
-  await shareText(`pomokat-sicherung-${stamp()}.json`, 'application/json', JSON.stringify({ app: 'PomoKat', version: 1, exported_at: new Date().toISOString(), data }, null, 2));
+  await shareText(`pomokat-sicherung-${exportStamp()}.json`, 'application/json', JSON.stringify({ app: 'PomoKat', version: 1, exported_at: new Date().toISOString(), data }, null, 2));
 }

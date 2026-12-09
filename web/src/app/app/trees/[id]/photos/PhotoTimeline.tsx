@@ -1,30 +1,33 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useMemo, useState, useTransition } from 'react';
+import { useState, useTransition } from 'react';
 
-import { formatDate, MONTHS, PHOTO_KINDS, photoKindLabel, type PhotoKind } from '@pomokat/shared';
+import { formatDate, MONTHS, PHOTO_GROUPS, PHOTO_KINDS, photoKindLabel, type PhotoKind } from '@pomokat/shared';
 import { Icon } from '@/components/Icon';
 import type { PhotoItem } from '@/lib/data/queries';
 import { deleteRecord, setTreeCover, updateRecord } from '../../../actions';
 
 const src = (id: string) => `/api/v1/photos/${id}/file`;
 
-export function PhotoTimeline({ photos, editable, treeId, coverId }: { photos: PhotoItem[]; editable: boolean; treeId: string; coverId: string | null }) {
+export function PhotoTimeline({ photos, editable, isOwner, treeId, coverId }: { photos: PhotoItem[]; editable: boolean; isOwner: boolean; treeId: string; coverId: string | null }) {
   const router = useRouter();
   const [kind, setKind] = useState<PhotoKind | null>(null);
+  const [group, setGroup] = useState<(typeof PHOTO_GROUPS)[number]['value'] | null>(null);
+  const groupDef = PHOTO_GROUPS.find((g) => g.value === group) ?? null;
   const [compare, setCompare] = useState<string[]>([]);
   const [open, setOpen] = useState<PhotoItem | null>(null);
   const [pending, start] = useTransition();
-  const shown = photos.filter((p) => !kind || p.kind === kind);
-  const groups = useMemo(() => {
-    const m = new Map<string, PhotoItem[]>();
-    for (const p of shown) {
-      const k = p.taken_at.slice(0, 7);
-      m.set(k, [...(m.get(k) ?? []), p]);
-    }
-    return [...m.entries()];
-  }, [shown]);
+  const shown = photos.filter((p) => (kind ? p.kind === kind : !groupDef || groupDef.kinds.includes(p.kind)));
+  // Bestimmungsfotos nach Fotoart gruppieren (Längsschnitt neben Längsschnitt), sonst nach Monat
+  const byKind = group === 'bestimmung';
+  const groupMap = new Map<string, PhotoItem[]>();
+  for (const p of byKind ? PHOTO_KINDS.flatMap((k) => shown.filter((x) => x.kind === k.value)) : shown) {
+    const k = byKind ? `kind:${p.kind}` : p.taken_at.slice(0, 7);
+    groupMap.set(k, [...(groupMap.get(k) ?? []), p]);
+  }
+  const groups = [...groupMap.entries()];
+  const count = (kinds: readonly string[]) => photos.filter((p) => kinds.includes(p.kind)).length;
 
   const lastAfter = photos.find((p) => p.kind === 'nachher');
   const newest = photos[0];
@@ -35,16 +38,38 @@ export function PhotoTimeline({ photos, editable, treeId, coverId }: { photos: P
 
   return (
     <div className="stack-lg">
-      <div className="chips">
-        <button className="chip" aria-pressed={!kind} onClick={() => setKind(null)}>
+      <div className="chips" role="group" aria-label="Fotogruppe">
+        <button
+          className="chip"
+          aria-pressed={!group && !kind}
+          onClick={() => {
+            setGroup(null);
+            setKind(null);
+          }}>
           Alle ({photos.length})
         </button>
-        {PHOTO_KINDS.map((k) => (
-          <button key={k.value} className="chip" aria-pressed={kind === k.value} onClick={() => setKind(kind === k.value ? null : k.value)}>
-            {k.label}
+        {PHOTO_GROUPS.map((g) => (
+          <button
+            key={g.value}
+            className="chip"
+            aria-pressed={group === g.value}
+            onClick={() => {
+              setGroup(group === g.value ? null : g.value);
+              setKind(null);
+            }}>
+            {g.label} ({count(g.kinds)})
           </button>
         ))}
       </div>
+      {groupDef && groupDef.kinds.length > 1 ? (
+        <div className="chips" role="group" aria-label="Fotoart">
+          {PHOTO_KINDS.filter((k) => groupDef.kinds.includes(k.value)).map((k) => (
+            <button key={k.value} className="chip" aria-pressed={kind === k.value} onClick={() => setKind(kind === k.value ? null : k.value)} title={k.hint}>
+              {k.label} ({count([k.value])})
+            </button>
+          ))}
+        </div>
+      ) : null}
       <div className="row">
         <span className="muted small">Vergleich: zwei Fotos anklicken (Häkchen) oder</span>
         <button className="btn secondary compact" disabled={!lastAfter || !newest || lastAfter.id === newest.id} onClick={() => lastAfter && newest && setCompare([lastAfter.id, newest.id])}>
@@ -79,7 +104,7 @@ export function PhotoTimeline({ photos, editable, treeId, coverId }: { photos: P
       {groups.map(([month, ps]) => (
         <section key={month} className="stack">
           <h2 style={{ margin: 0 }}>
-            {MONTHS[Number(month.slice(5, 7)) - 1]} {month.slice(0, 4)}
+            {month.startsWith('kind:') ? photoKindLabel(month.slice(5)) : `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`}
           </h2>
           <div className="photos">
             {ps.map((p) => (
@@ -110,7 +135,7 @@ export function PhotoTimeline({ photos, editable, treeId, coverId }: { photos: P
               {formatDate(open.taken_at)}
               {open.user_name ? ` · ${open.user_name}` : ''}
             </span>
-            {editable && open.has_file ? (
+            {isOwner && open.has_file ? (
               <div className="row-between card soft" style={{ padding: 12 }}>
                 <span className="small">
                   {open.id === coverId ? (

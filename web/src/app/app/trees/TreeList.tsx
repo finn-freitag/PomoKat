@@ -4,14 +4,26 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState, useTransition } from 'react';
 
-import { MONTHS_SHORT, notCutSince } from '@pomokat/shared';
+import {
+  isGoneStatus,
+  matchesTreeFilter,
+  matchesSearch,
+  MONTHS_SHORT,
+  notCutSince,
+  speciesDef,
+  speciesFilterOptions,
+  type Damages,
+  type SpeciesFilter,
+} from '@pomokat/shared';
 import { TreeRow, type TreeRowData } from '@/components/domain';
+import { ExportLinks } from '@/components/ExportLinks';
 import { Icon } from '@/components/Icon';
 import { createTree } from '../actions';
 
-type T = TreeRowData & { lat: number | null; graft_count: number; ripening_months: number[]; notes: string | null };
+type T = TreeRowData & { lat: number | null; graft_count: number; ripening_months: number[]; notes: string | null; variety_synonyms?: string | null; damages?: Damages | null; habitat?: string[] | null };
 
-const FILTERS: { value: string; label: string; test: (t: T) => boolean }[] = [
+/** `withGone`: Filter zeigt auch abgegangene Bäume (sonst ausgeblendet, außer „Abgegangene anzeigen“). */
+const FILTERS: { value: string; label: string; test: (t: T) => boolean; withGone?: boolean }[] = [
   { value: 'all', label: 'Alle', test: () => true },
   { value: 'undetermined', label: 'Bestimmung offen', test: (t) => t.worst_status === 'unbestimmt' || t.worst_status === 'verdacht' },
   { value: 'notCut3', label: '> 3 Jahre ohne Schnitt', test: (t) => notCutSince(t.last_cut, 3) },
@@ -19,36 +31,46 @@ const FILTERS: { value: string; label: string; test: (t: T) => boolean }[] = [
   { value: 'noPosition', label: 'Ohne Position', test: (t) => t.lat == null },
   { value: 'selfPick', label: 'Selbstpflücken', test: (t) => t.pick_allowed },
   { value: 'shared', label: 'Geteilt mit mir', test: (t) => t.role !== 'owner' },
+  { value: 'damaged', label: 'Mit Schäden', test: (t) => !!t.damages && Object.keys(t.damages).length > 0 },
+  { value: 'habitat', label: 'Habitatbäume', test: (t) => !!t.habitat?.length },
+  { value: 'replant', label: 'Nachpflanzung nötig', test: (t) => t.tree_status === 'abgaengig' || isGoneStatus(t.tree_status), withGone: true },
 ];
 
-export function TreeList({ trees, initialFilter, initialMonth }: { trees: T[]; initialFilter: string; initialMonth: number | null }) {
+export function TreeList({ trees, initialFilter, initialMonth, initialSpecies = 'all' }: { trees: T[]; initialFilter: string; initialMonth: number | null; initialSpecies?: SpeciesFilter }) {
   const router = useRouter();
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState(FILTERS.some((f) => f.value === initialFilter) ? initialFilter : 'all');
   const [month, setMonth] = useState<number | null>(initialMonth && initialMonth >= 1 && initialMonth <= 12 ? initialMonth : null);
+  const [species, setSpecies] = useState<SpeciesFilter>(initialSpecies);
+  const [showGone, setShowGone] = useState(false);
+  const speciesOptions = useMemo(() => {
+    const o = speciesFilterOptions(trees);
+    return species !== 'all' && !o.includes(species) ? [...o, species] : o;
+  }, [trees, species]);
+  const goneCount = useMemo(() => trees.filter((t) => isGoneStatus(t.tree_status)).length, [trees]);
   const [pending, start] = useTransition();
+  // Hauptmonate plus alle vorkommenden Reifemonate – und immer der aktive Monat, damit er abwählbar ist
+  const monthChips = useMemo(
+    () => [...new Set([7, 8, 9, 10, 11, ...trees.flatMap((t) => t.ripening_months), ...(month ? [month] : [])])].filter((m) => m >= 1 && m <= 12).sort((a, b) => a - b),
+    [trees, month],
+  );
   const shown = useMemo(() => {
     const f = FILTERS.find((x) => x.value === filter)!;
-    const s = q.trim().toLowerCase();
     return trees.filter(
       (t) =>
         f.test(t) &&
+        matchesTreeFilter(t, { species, showGone: showGone || f.withGone }) &&
         (month == null || t.ripening_months.includes(month)) &&
-        (!s || [t.label, t.varieties, t.meadow_name, t.short_id, t.notes, t.owner_name].some((v) => v?.toLowerCase().includes(s))),
+        matchesSearch(q, t.label, t.varieties, t.variety_synonyms, t.meadow_name, t.short_id, t.notes, t.owner_name),
     );
-  }, [trees, q, filter, month]);
+  }, [trees, q, filter, month, species, showGone]);
 
   return (
     <div className="stack">
       <div className="page-head">
         <h1>Bäume</h1>
         <div className="row">
-          <a className="btn secondary compact" href="/api/v1/export/geojson">
-            <Icon name="download" size={20} /> GeoJSON
-          </a>
-          <a className="btn secondary compact" href="/api/v1/export/csv">
-            <Icon name="file-delimited-outline" size={20} /> CSV
-          </a>
+          <ExportLinks compact />
           <Link className="btn compact" href="/app?place=1">
             <Icon name="map-marker-plus" size={20} /> Baum auf Karte setzen
           </Link>
@@ -73,10 +95,28 @@ export function TreeList({ trees, initialFilter, initialMonth }: { trees: T[]; i
           </button>
         ))}
       </div>
+      {speciesOptions.length ? (
+        <div className="chips" role="group" aria-label="Obstart">
+          <button className="chip" aria-pressed={species === 'all'} onClick={() => setSpecies('all')}>
+            Alle Obstarten
+          </button>
+          {speciesOptions.map((sp) => (
+            <button key={sp} className="chip" aria-pressed={species === sp} onClick={() => setSpecies(species === sp ? 'all' : sp)}>
+              {speciesDef(sp).label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {goneCount ? (
+        <label className="check">
+          <input type="checkbox" checked={showGone} onChange={(e) => setShowGone(e.target.checked)} />
+          <span>Abgegangene Bäume anzeigen ({goneCount})</span>
+        </label>
+      ) : null}
       <div className="row">
         <span className="muted small">Pflückreife im Monat:</span>
         <div className="chips">
-          {[7, 8, 9, 10, 11].map((m) => (
+          {monthChips.map((m) => (
             <button key={m} className="chip accent" aria-pressed={month === m} onClick={() => setMonth(month === m ? null : m)}>
               {MONTHS_SHORT[m - 1]}
             </button>

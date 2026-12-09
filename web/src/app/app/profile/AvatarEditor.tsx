@@ -65,7 +65,7 @@ export function AvatarEditor({ initialUrl, initials }: { initialUrl: string | nu
       )}
       <div className="stack" style={{ flex: 1, minWidth: 200 }}>
         <h2 style={{ margin: 0 }}>Profilbild</h2>
-        <span className="hint">Erscheint auf deiner Profilseite und auf den Infoseiten deiner Bäume und Wiesen. Wird quadratisch zugeschnitten.</span>
+        <span className="hint">Erscheint auf deiner Profilseite und auf den Infoseiten deiner Bäume und Flächen. Wird quadratisch zugeschnitten.</span>
         <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
         <div className="row">
           <button type="button" className="btn secondary compact" disabled={busy} onClick={() => input.current?.click()}>

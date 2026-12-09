@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
-import { formatArea, isValidShortId, MONTHS, MONTHS_SHORT, STATUS, type DeterminationStatus } from '@pomokat/shared';
+import { formatArea, isValidShortId, MONTHS, MONTHS_SHORT, emptyStatusCounts, PUBLIC_STATUS_ORDER, STATUS, type DeterminationStatus } from '@pomokat/shared';
 import { Avatar, worstStatus, YieldChart } from '@/components/domain';
 import { Icon } from '@/components/Icon';
 import { PublicMap } from '@/components/PublicMap';
@@ -39,7 +39,7 @@ export default async function MeadowInfoPage({ params }: Params) {
   const varieties = new Map<string, VarietyAgg>();
   for (const t of d.trees)
     for (const g of t.grafts ?? []) {
-      const v = varieties.get(g.name) ?? { name: g.name, trees: [], status: { unbestimmt: 0, verdacht: 0, gesichert: 0 }, ripening: g.ripening_month ?? null, taste: g.taste ?? null, usage: g.usage ?? null, eating: g.eating_ripeness ?? null };
+      const v = varieties.get(g.name) ?? { name: g.name, trees: [], status: emptyStatusCounts(), ripening: g.ripening_month ?? null, taste: g.taste ?? null, usage: g.usage ?? null, eating: g.eating_ripeness ?? null };
       if (!v.trees.includes(t)) v.trees.push(t);
       v.status[g.status]++;
       varieties.set(g.name, v);
@@ -108,7 +108,7 @@ export default async function MeadowInfoPage({ params }: Params) {
             <div className="alert ok row" style={{ fontSize: 19 }}>
               <Icon name="hand-heart-outline" size={32} />
               <span>
-                <b>{allPick ? 'Auf dieser Wiese darf kostenlos gepflückt werden.' : `An ${pickTrees.length} ${pickTrees.length === 1 ? 'Baum' : 'Bäumen'} darf kostenlos gepflückt werden.`}</b>
+                <b>{allPick ? 'Auf dieser Fläche darf kostenlos gepflückt werden.' : `An ${pickTrees.length} ${pickTrees.length === 1 ? 'Baum' : 'Bäumen'} darf kostenlos gepflückt werden.`}</b>
                 <br />
                 <span className="small">Bitte rücksichtsvoll ernten, keine Äste abbrechen und nur für den eigenen Bedarf.{!allPick ? ' Die Bäume sind unten markiert.' : ''}</span>
               </span>
@@ -167,7 +167,7 @@ export default async function MeadowInfoPage({ params }: Params) {
                       </span>
                       {v.taste || v.usage ? <span className="small" style={{ display: 'block' }}>{[v.taste, v.usage].filter(Boolean).join(' · ')}</span> : null}
                     </span>
-                    {(['gesichert', 'verdacht', 'unbestimmt'] as const)
+                    {PUBLIC_STATUS_ORDER
                       .filter((s) => v.status[s] && !(s === 'gesichert' && v.status[s] === v.trees.length))
                       .map((s) => (
                         <span key={s} className={`badge ${s}`} title={STATUS[s].label}>
@@ -198,7 +198,7 @@ export default async function MeadowInfoPage({ params }: Params) {
                           {t.grafts?.length ? t.grafts.map((g) => g.name).join(', ') : t.grafts ? 'Sorte noch nicht erfasst' : `Baum ${t.label ?? ''}`}
                         </span>
                         <span className="muted small">
-                          {[t.label ? `Baum ${t.label}` : null, t.planting_year ? `gepflanzt ${t.planting_year}` : null, t.sponsorship ? `Pate: ${t.sponsorship}` : null].filter(Boolean).join(' · ')}
+                          {[t.label ? `Baum ${t.label}` : null, t.species && t.species !== 'Apfel' ? t.species : null, t.planting_year ? `gepflanzt ${t.planting_year_estimated ? 'ca. ' : ''}${t.planting_year}` : null, t.sponsorship ? `Pate: ${t.sponsorship}` : null].filter(Boolean).join(' · ')}
                         </span>
                       </span>
                       {t.self_pick && !allPick ? <Icon name="hand-heart-outline" color="var(--accent)" title="Selbstpflücken erlaubt" /> : null}
@@ -209,7 +209,7 @@ export default async function MeadowInfoPage({ params }: Params) {
               </ul>
             </section>
           ) : (
-            <p className="muted">Zu dieser Wiese sind noch keine Bäume öffentlich.</p>
+            <p className="muted">Zu dieser Fläche sind noch keine Bäume öffentlich.</p>
           )}
 
           {d.yields.length ? (

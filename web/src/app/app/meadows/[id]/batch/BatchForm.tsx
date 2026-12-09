@@ -28,7 +28,8 @@ export function BatchForm({ meadowId, trees, userName }: { meadowId: string; use
   }
 
   function save() {
-    const d = parseGermanDate(date) ?? date;
+    const d = parseGermanDate(date);
+    if (!d) return setError('Bitte ein gültiges Datum angeben.');
     const h = hours ? Number(hours.replace(',', '.')) : null;
     if (h != null && (!Number.isFinite(h) || h < 0)) return setError('Bitte eine gültige Stundenzahl angeben.');
     start(async () => {

@@ -1,3 +1,5 @@
+import { STATUS_MARKER_COLORS } from '@pomokat/shared';
+
 import { colors } from '@/theme';
 import { LEAFLET_CSS, LEAFLET_JS } from './leafletAssets';
 
@@ -64,15 +66,15 @@ const MAP_SCRIPT = String.raw`
   var lastData = { meadows: [], trees: [] };
   var mode = 'view';
 
-  var STATUS_COL = { gesichert: C.primary, verdacht: '#E0A100', unbestimmt: '#FFFFFF' };
+  var STATUS_COL = ${JSON.stringify(STATUS_MARKER_COLORS)};
 
   function treeIcon(t) {
     var sel = !!t.selected;
     var size = sel ? 44 : 34;
-    var fill = t.status ? STATUS_COL[t.status] : '#FFFFFF';
+    var fill = (t.status && STATUS_COL[t.status]) || '#FFFFFF';
     var textCol = t.status === 'gesichert' ? '#FFFFFF' : '#16130F';
     var ring = sel ? C.accent : '#16130F';
-    var label = (t.label || '').toString().slice(0, 4);
+    var label = escapeHtml((t.label || '').toString().slice(0, 4));
     var html = '<div class="tree' + (t.status ? '' : ' nostatus') + '" style="width:' + size + 'px;height:' + size + 'px;background:' + fill +
       ';border-color:' + ring + ';color:' + textCol + ';border-width:' + (sel ? 4 : 3) + 'px">' + label + (t.pick ? '<i class="pick"></i>' : '') + '</div>';
     // Großzügige unsichtbare Trefferfläche für Handschuhe
@@ -99,7 +101,7 @@ const MAP_SCRIPT = String.raw`
     });
   }
 
-  function escapeHtml(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function escapeHtml(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 
   // ── Polygon-Zeichnen ──
   var draft = [];

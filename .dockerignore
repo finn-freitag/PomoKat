@@ -7,7 +7,9 @@
 .claude
 mobile/android
 mobile/ios
-web/.env
-web/.env.local
-web/.test-uploads
+**/.env*
+!**/.env.example
+**/.test-uploads
+design
+CLOUD-PROMPT.md
 *.jks

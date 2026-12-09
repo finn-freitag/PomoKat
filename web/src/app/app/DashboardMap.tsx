@@ -4,13 +4,13 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState, useTransition } from 'react';
 
-import { formatArea, polygonArea, STATUS, type DeterminationStatus, type LatLng } from '@pomokat/shared';
+import { formatArea, isGoneStatus, matchesTreeFilter, polygonArea, speciesDef, speciesFilterOptions, STATUS, STATUS_MARKER_COLORS, type DeterminationStatus, type LatLng, type SpeciesFilter } from '@pomokat/shared';
 import { Icon } from '@/components/Icon';
 import { Map } from '@/components/map/Map';
 import type { MapMode } from '@/components/map/LeafletMap';
-import { createMeadow, createTree, updateRecord } from './actions';
+import { createMeadow, createTree, moveTree, updateRecord } from './actions';
 
-export type DashTree = { id: string; lat: number | null; lng: number | null; label: string | null; status: DeterminationStatus | null; pick: boolean; varieties: string | null; meadow_name: string | null; owner_name: string; shared: boolean };
+export type DashTree = { id: string; lat: number | null; lng: number | null; label: string | null; status: DeterminationStatus | null; pick: boolean; varieties: string | null; meadow_name: string | null; owner_name: string; shared: boolean; species: string; tree_status: string };
 export type DashMeadow = { id: string; name: string; color: string; polygon: LatLng[]; shared: boolean; owner_name: string; canEdit: boolean };
 
 type Task = { kind: 'none' } | { kind: 'draw'; meadowId?: string } | { kind: 'place' } | { kind: 'move'; treeId: string };
@@ -32,21 +32,28 @@ export function DashboardMap({
   const [task, setTask] = useState<Task>(initialTask);
   const [draft, setDraft] = useState<LatLng[]>(() => (initialTask.kind === 'draw' && initialTask.meadowId ? (meadows.find((m) => m.id === initialTask.meadowId)?.polygon ?? []) : []));
   const [drawStart, setDrawStart] = useState<LatLng[]>(draft);
+  const [drawRev, setDrawRev] = useState(0);
   const [selected, setSelected] = useState<string | null>(initialTask.kind === 'move' ? initialTask.treeId : null);
   const [statusFilter, setStatusFilter] = useState<DeterminationStatus | 'none' | null>(null);
   const [pickOnly, setPickOnly] = useState(false);
+  const [species, setSpecies] = useState<SpeciesFilter>('all');
+  const [showGone, setShowGone] = useState(false);
+  const speciesOptions = useMemo(() => speciesFilterOptions(trees), [trees]);
+  const hasGone = useMemo(() => trees.some((t) => isGoneStatus(t.tree_status)), [trees]);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
   const shownTrees = useMemo(
     () =>
       trees.filter((t) => {
+        if (t.id === selected) return true; // z. B. abgegangenen Baum verschieben
+        if (!matchesTreeFilter(t, { species, showGone })) return false;
         if (pickOnly && !t.pick) return false;
         if (statusFilter === 'none') return t.status == null;
         if (statusFilter) return t.status === statusFilter;
         return true;
       }),
-    [trees, statusFilter, pickOnly],
+    [trees, statusFilter, pickOnly, species, showGone, selected],
   );
   const mapTrees = shownTrees
     .filter((t) => t.lat != null && t.lng != null)
@@ -73,8 +80,16 @@ export function DashboardMap({
         finish(r, () => r.id && router.push(`/app/trees/${r.id}?isNew=1`));
       });
     } else if (task.kind === 'move') {
-      start(async () => finish(await updateRecord('trees', task.treeId, { lat: p.lat, lng: p.lng, position_source: 'manual', gps_accuracy: null })));
+      start(async () => finish(await moveTree(task.treeId, p.lat, p.lng)));
     } else setSelected(null);
+  }
+
+  /** Letzte Ecke entfernen: Karte und Entwurf (Fläche, Speichern) gemeinsam zurücksetzen. */
+  function undoLastVertex() {
+    const next = draft.slice(0, -1);
+    setDrawStart(next);
+    setDraft(next);
+    setDrawRev((r) => r + 1);
   }
 
   function saveDraw() {
@@ -120,6 +135,21 @@ export function DashboardMap({
               <button className="chip accent" aria-pressed={pickOnly} onClick={() => setPickOnly(!pickOnly)}>
                 <Icon name="hand-heart-outline" size={18} /> Selbstpflücken
               </button>
+              {hasGone ? (
+                <button className="chip" aria-pressed={showGone} onClick={() => setShowGone(!showGone)}>
+                  Abgegangene
+                </button>
+              ) : null}
+              {speciesOptions.length ? (
+                <select className="input compact" style={{ width: 'auto', minHeight: 40 }} value={species} onChange={(e) => setSpecies(e.target.value as SpeciesFilter)} aria-label="Obstart">
+                  <option value="all">Alle Obstarten</option>
+                  {speciesOptions.map((sp) => (
+                    <option key={sp} value={sp}>
+                      {speciesDef(sp).label}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
             </div>
           </>
         ) : task.kind === 'draw' ? (
@@ -128,7 +158,7 @@ export function DashboardMap({
               {task.meadowId ? 'Umriss ändern' : 'Neue Fläche'}: Ecken auf die Karte klicken, verschieben per Ziehen, Rechtsklick entfernt eine Ecke. {draft.length >= 3 ? `(${formatArea(polygonArea(draft))})` : ''}
             </strong>
             <span style={{ flex: 1 }} />
-            <button className="btn secondary compact" disabled={!draft.length} onClick={() => setDrawStart(draft.slice(0, -1))}>
+            <button className="btn secondary compact" disabled={!draft.length} onClick={undoLastVertex}>
               <Icon name="undo" size={20} /> Letzte Ecke
             </button>
             <button className="btn ghost compact" onClick={() => finish({ ok: true })}>
@@ -157,6 +187,7 @@ export function DashboardMap({
         trees={mapTrees}
         mode={mode}
         drawStart={drawStart}
+        drawRevision={drawRev}
         onDraw={setDraft}
         onMapClick={onMapClick}
         onTreeClick={(id) => setSelected(id)}
@@ -173,12 +204,16 @@ export function DashboardMap({
             unbestimmt
           </span>
           <span>
-            <i className="dot" style={{ background: '#E0A100' }} />
-            Verdacht
+            <i className="dot" style={{ background: STATUS_MARKER_COLORS.verdacht }} />
+            vermutet
           </span>
           <span>
-            <i className="dot" style={{ background: '#2F5D1E' }} />
+            <i className="dot" style={{ background: STATUS_MARKER_COLORS.gesichert }} />
             gesichert
+          </span>
+          <span>
+            <i className="dot" style={{ background: STATUS_MARKER_COLORS.nicht_bestimmbar }} />
+            nicht bestimmbar / Sämling / Unterlage
           </span>
           <span>
             <i className="dot" style={{ background: '#B3261E', width: 10, height: 10 }} />

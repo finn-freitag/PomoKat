@@ -55,7 +55,7 @@ export async function createShare(ownerId: string, scope: string, scopeId: strin
     );
     if (!own.length) return { ok: false, error: 'Nur eigene Flächen und Bäume können freigegeben werden.' } as const;
     const [target] = await tx.execute<{ id: string }>(sql`SELECT id FROM users WHERE username = ${uname} AND disabled_at IS NULL`);
-    if (!target) return { ok: false, error: `Kein Konto mit dem Username „${uname}“ gefunden.` } as const;
+    if (!target) return { ok: false, error: `Kein Konto mit dem Benutzernamen „${uname}“ gefunden.` } as const;
     if (target.id === ownerId) return { ok: false, error: 'Du kannst nicht mit dir selbst teilen.' } as const;
     const [row] = await tx.execute<{ id: string }>(sql`
       INSERT INTO shares (owner_id, target_user_id, scope, scope_id, role) VALUES (${ownerId}, ${target.id}, ${scope}, ${scopeId}, ${role})

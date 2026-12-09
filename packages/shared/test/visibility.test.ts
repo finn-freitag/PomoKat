@@ -46,11 +46,12 @@ describe('Öffentliche Position', () => {
   ];
   const tree = { lat: 50.0012345, lng: 7.0016789 };
   it('exakt', () => expect(publicTreePosition('exact', tree)).toEqual({ ...tree, approx: false }));
-  it('ungefähr = Flächenmittelpunkt', () => {
-    const p = publicTreePosition('approx', tree, poly)!;
-    expect(p.approx).toBe(true);
-    expect(p.lat).toBeCloseTo(50.001, 6);
-    expect(p.lng).toBeCloseTo(7.001, 6);
+  it('ungefähr = gerundeter Flächenmittelpunkt (verrät die Fläche nicht genau)', () => {
+    const off = poly.map((q) => ({ lat: q.lat + 0.0234, lng: q.lng + 0.0177 }));
+    const p = publicTreePosition('approx', tree, off)!;
+    expect(p).toEqual({ lat: 50.02, lng: 7.02, approx: true });
+    // Gleich gerundet wie der öffentliche Mittelpunkt einer „ungefähren“ Fläche
+    expect(publicMeadowShape('approx', off).center).toEqual({ lat: p.lat, lng: p.lng });
   });
   it('ungefähr ohne Fläche = gerundet', () => expect(publicTreePosition('approx', tree)).toEqual({ lat: 50, lng: 7, approx: true }));
   it('gar nicht', () => expect(publicTreePosition('hidden', tree, poly)).toBeNull());

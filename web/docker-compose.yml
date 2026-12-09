@@ -1,8 +1,9 @@
 # PomoKat-Cloud – Start auf einem frischen Server:
 #   1. diese Datei und .env.example herunterladen, .env.example als .env speichern und anpassen
 #   2. docker compose up -d
-# Die Web-App lauscht auf Port 3000 (WEB_PORT); davor gehört ein Reverse-Proxy mit HTTPS
-# (z. B. Caddy, Traefik oder nginx). Zum lokalen Bauen statt des GHCR-Images:
+# Die Web-App lauscht nur auf 127.0.0.1:3000 (WEB_PORT); davor gehört ein Reverse-Proxy mit HTTPS
+# (z. B. Caddy, Traefik oder nginx) auf demselben Host. Läuft der Proxy selbst in Docker,
+# besser ein gemeinsames Docker-Netz statt "ports" verwenden. Zum lokalen Bauen statt des GHCR-Images:
 #   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 
 services:
@@ -14,7 +15,9 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER:-pomokat}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD in .env setzen}@db:5432/${POSTGRES_DB:-pomokat}
       UPLOAD_DIR: /data/uploads
     ports:
-      - "${WEB_PORT:-3000}:3000"
+      # Nur lokal veröffentlichen: Docker umgeht sonst Firewall-Regeln (ufw), und die App wäre
+      # unverschlüsselt und ohne Proxy (gefälschte X-Forwarded-For) aus dem Internet erreichbar.
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
     volumes:
       - uploads:/data/uploads
     depends_on:

@@ -1,5 +1,7 @@
 import {
+  isGoneStatus,
   polygonArea,
+  speciesLabel,
   publicMeadowShape,
   publicTreePosition,
   resolveSelfPick,
@@ -15,7 +17,9 @@ import {
 /**
  * Reine Filterfunktionen für öffentliche Darstellungen (ohne DB, gut testbar).
  * Grundsatz: Was nicht ausdrücklich freigegeben ist, erscheint nicht.
- * Pflegenotizen, owner_info/Adressen und Login-Daten werden nie ausgegeben.
+ * Pflegenotizen, owner_info/Adressen und Login-Daten werden nie ausgegeben,
+ * ebenso Vitalität, Pflegezustand, Schäden und Habitatmerkmale (Schutz z. B.
+ * von Bruthöhlen). Abgegangene Bäume erscheinen nicht in öffentlichen Listen.
  */
 
 export type RawTree = {
@@ -32,6 +36,18 @@ export type RawTree = {
   self_pick: number | null;
   cover_photo_id?: string | null;
   notes?: string | null;
+  species?: string | null;
+  tree_status?: string | null;
+  status_date?: string | null;
+  planting_year_estimated?: number | null;
+  trunk_circumference_cm?: number | null;
+  tree_height_m?: number | null;
+  crown_diameter_m?: number | null;
+  // Nie öffentlich (nur zur Sicherheit typisiert, damit Tests das prüfen können)
+  vitality?: number | null;
+  care_state?: string | null;
+  damages?: unknown;
+  habitat?: unknown;
 };
 
 export type RawMeadow = {
@@ -77,7 +93,14 @@ export type PublicTree = {
   position: (LatLng & { approx: boolean }) | null;
   grafts: PublicGraft[] | null;
   planting_year: number | null;
+  planting_year_estimated: boolean;
   stem_form: string | null;
+  /** Obstart (Label) – mit der Sorten-Freigabe */
+  species: string | null;
+  /** Kataster-Maße – mit der Freigabe „Pflanzjahr, Stammform & Baummaße“ */
+  measures: { trunk_circumference_cm: number | null; tree_height_m: number | null; crown_diameter_m: number | null } | null;
+  /** Abgegangen (abgestorben/gefällt): Baum ist vor Ort nicht mehr vorhanden */
+  gone: boolean;
   sponsorship: string | null;
   self_pick: boolean | null;
   photos: boolean;
@@ -117,13 +140,15 @@ export function filterTree(t: RawTree, meadow: RawMeadow | null, account: Visibi
   const vis = full ? { ...resolveVisibility({ listed: true, position: 'exact', variety: true, taste: true, ripening: true, sponsorship: true, plantingYear: true, photos: true, yields: true, selfPick: true }) } : treeVisibility(account, meadow, t);
   if (!vis.listed) return null;
   const pick = resolveSelfPick(meadow?.self_pick, t.self_pick);
+  // Umriss einer verborgenen Fläche fließt nicht in die „ungefähre“ Baumposition ein
+  const meadowPolygon = meadow && (full || meadowVisibility(account, meadow).position !== 'hidden') ? meadow.polygon : null;
   return {
     id: t.id,
     short_id: t.short_id,
     label: t.label,
     meadow_id: meadow ? meadow.id : null,
     meadow_name: meadow && (full || meadowVisibility(account, meadow).listed) ? meadow.name : null,
-    position: publicTreePosition(vis.position, t, meadow?.polygon),
+    position: publicTreePosition(vis.position, t, meadowPolygon),
     grafts: vis.variety
       ? grafts
           .filter((g) => g.tree_id === t.id)
@@ -137,6 +162,13 @@ export function filterTree(t: RawTree, meadow: RawMeadow | null, account: Visibi
           }))
       : null,
     planting_year: vis.plantingYear ? t.planting_year : null,
+    planting_year_estimated: vis.plantingYear && t.planting_year != null && t.planting_year_estimated === 1,
+    species: vis.variety ? speciesLabel(t.species) : null,
+    measures:
+      vis.plantingYear && (t.trunk_circumference_cm != null || t.tree_height_m != null || t.crown_diameter_m != null)
+        ? { trunk_circumference_cm: t.trunk_circumference_cm ?? null, tree_height_m: t.tree_height_m ?? null, crown_diameter_m: t.crown_diameter_m ?? null }
+        : null,
+    gone: isGoneStatus(t.tree_status),
     stem_form: vis.plantingYear && t.stem_form ? stemFormLabel(t.stem_form) : null,
     sponsorship: vis.sponsorship ? t.sponsorship : null,
     self_pick: vis.selfPick ? pick : null,

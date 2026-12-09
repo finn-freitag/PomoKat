@@ -8,6 +8,7 @@ import { meadowVisibleSql, treeVisibleSql } from '@/lib/data/access';
 import { ensureMeadowShortId } from '@/lib/data/mutate';
 import { env } from '@/lib/env';
 import { plaquesPdf, plaquesSvg, type Plaque } from '@/lib/plaques';
+import { FILE_RESPONSE_CSP } from '@/lib/storage';
 
 const idList = (s: string | null) => (s ?? '').split(',').filter(isUuid).slice(0, 1000);
 const inList = (ids: string[]) => sql.join(ids.map((i) => sql`${i}`), sql`, `);
@@ -63,7 +64,7 @@ export async function GET(req: Request) {
   if (format === 'svg') {
     const inline = q.get('inline') === '1';
     return new NextResponse(plaquesSvg(items, opts), {
-      headers: { 'Content-Type': 'image/svg+xml; charset=utf-8', 'Content-Disposition': inline ? 'inline' : `attachment; filename="${name}.svg"`, 'Cache-Control': 'no-store' },
+      headers: { 'Content-Type': 'image/svg+xml; charset=utf-8', 'Content-Disposition': inline ? 'inline' : `attachment; filename="${name}.svg"`, 'Cache-Control': 'no-store', 'Content-Security-Policy': FILE_RESPONSE_CSP },
     });
   }
   const pdf = await plaquesPdf(items, opts);

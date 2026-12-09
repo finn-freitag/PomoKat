@@ -11,11 +11,11 @@ afterAll(() => sqlClient.end());
 const input = { email: 'Anna@Example.test', username: 'Anna', displayName: 'Anna Apfel', password: 'langes-passwort' };
 
 describe('Konten', () => {
-  it('Registrierung normalisiert, erstes Konto wird Admin, Dubletten abgewiesen', async () => {
+  it('Registrierung normalisiert, Dubletten abgewiesen (erstes Konto ist kein Admin mehr)', async () => {
     const r = await signup(input);
     expect(r.ok && r.value.username).toBe('anna');
     expect(r.ok && r.value.email).toBe('anna@example.test');
-    expect(r.ok && r.value.role).toBe('admin');
+    expect(r.ok && r.value.role).toBe('user');
     const dup = await signup({ ...input, email: 'other@example.test', username: 'ANNA' });
     expect(dup.ok).toBe(false);
     const dupMail = await signup({ ...input, username: 'anna2' });

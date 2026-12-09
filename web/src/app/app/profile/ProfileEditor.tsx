@@ -45,7 +45,7 @@ export function ProfileEditor({ initial }: { initial: ProfileSettings }) {
         </label>
       </div>
       <Field label="Über mich" hint="Für die Kachel „Über mich“. Kein Markdown, Zeilenumbrüche bleiben erhalten.">
-        <textarea className="input" rows={4} maxLength={4000} value={p.about} onChange={(e) => setP({ ...p, about: e.target.value })} placeholder="z. B. Streuobstverein Musterdorf e. V. – wir pflegen 12 Wiesen mit über 300 Hochstämmen." />
+        <textarea className="input" rows={4} maxLength={4000} value={p.about} onChange={(e) => setP({ ...p, about: e.target.value })} placeholder="z. B. Streuobstverein Musterdorf e. V. – wir pflegen 12 Streuobstflächen mit über 300 Hochstämmen." />
       </Field>
       <div className="stack">
         <h2 style={{ margin: 0 }}>Kacheln</h2>

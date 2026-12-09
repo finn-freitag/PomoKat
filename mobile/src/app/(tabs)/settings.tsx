@@ -5,11 +5,13 @@ import { Alert, Platform, Pressable, View } from 'react-native';
 
 import { CloudSection } from '@/components/CloudSection';
 import { Button, Card, Field, Icon, Input, KeyValue, Row, Screen, SectionTitle, T, Toggle } from '@/components/ui';
-import { getSettings, getStats, setSetting, type Settings } from '@/db/repo';
+import { getSettings, getStats, listTreeSummaries, setSetting, type Settings } from '@/db/repo';
+import { speciesDef } from '@/domain/constants';
 import { useData } from '@/lib/store';
 import { cacheSizeBytes, clearTileCache, downloadArea, tilesInBounds, type Bounds } from '@/map/tileCache';
 import { resolveTileSource, TILE_SOURCES } from '@/map/tileSources';
-import { exportBackup, exportCSV, exportGeoJSON } from '@/services/export';
+import { filterTrees, isValidTileTemplate, speciesCounts } from '@pomokat/shared';
+import { exportBackup, exportCSV, exportGeoJSON, exportGPX, exportGraftCSV, exportKML } from '@/services/export';
 import { getQueueState, type QueueState } from '@/services/uploadQueue';
 import { colors, font, radius, space } from '@/theme';
 
@@ -31,6 +33,8 @@ const cacheMbNow = () => cacheSizeBytes() / 1024 / 1024;
 
 function SettingsForm({ s }: { s: Settings }) {
   const { data: stats } = useData(getStats);
+  const { data: allTrees = [] } = useData(() => listTreeSummaries());
+  const bySpecies = speciesCounts(filterTrees(allTrees, {}));
   const { data: queue } = useData(getQueueState);
   const [name, setName] = useState(s.userName);
   const [customUrl, setCustomUrl] = useState(s.customTileUrl);
@@ -38,6 +42,18 @@ function SettingsForm({ s }: { s: Settings }) {
   const [cacheMb, setCacheMb] = useState(cacheMbNow);
   const cancelDl = useRef(false);
   const source = resolveTileSource(s.tileSource, s.customTileUrl);
+
+  /** Eigene Kachel-URL nur übernehmen, wenn sie gültig ist (https, {z}/{x}/{y}) – sonst bleibt die Karte schwarz. */
+  function saveCustomUrl() {
+    const url = customUrl.trim();
+    if (url === s.customTileUrl) return;
+    if (url && !isValidTileTemplate(url)) {
+      Alert.alert('Kachel-URL ungültig', 'Die URL muss mit https:// beginnen und die Platzhalter {z}, {x} und {y} enthalten.');
+      setCustomUrl(s.customTileUrl);
+      return;
+    }
+    setSetting('customTileUrl', url);
+  }
 
   async function downloadCurrentArea() {
     let bounds: Bounds | null = null;
@@ -78,9 +94,10 @@ function SettingsForm({ s }: { s: Settings }) {
 
       {stats ? (
         <Card>
-          <KeyValue k="Bäume" v={String(stats.trees)} />
+          <KeyValue k="Bäume" v={`${stats.trees}${stats.gone ? ` (+ ${stats.gone} abgegangen)` : ''}`} />
+          {bySpecies.length > 1 ? bySpecies.map((c) => <KeyValue key={c.species} k={`· ${speciesDef(c.species).plural}`} v={String(c.count)} />) : null}
           <KeyValue k="Flächen" v={String(stats.meadows)} />
-          <KeyValue k="Sorten unbestimmt / Verdacht" v={`${stats.unknown} / ${stats.suspected}`} />
+          <KeyValue k="Sorten unbestimmt / vermutet" v={`${stats.unknown} / ${stats.suspected}`} />
         </Card>
       ) : null}
 
@@ -110,7 +127,7 @@ function SettingsForm({ s }: { s: Settings }) {
         })}
         {s.tileSource === 'custom' ? (
           <Field label="Kachel-URL" hint="z. B. https://example.org/tiles/{z}/{x}/{y}.jpg">
-            <Input value={customUrl} onChangeText={setCustomUrl} onBlur={() => setSetting('customTileUrl', customUrl.trim())} autoCapitalize="none" autoCorrect={false} keyboardType="url" />
+            <Input value={customUrl} onChangeText={setCustomUrl} onBlur={saveCustomUrl} autoCapitalize="none" autoCorrect={false} keyboardType="url" />
           </Field>
         ) : null}
       </View>
@@ -120,7 +137,7 @@ function SettingsForm({ s }: { s: Settings }) {
           <SectionTitle>Offline-Karten</SectionTitle>
           <Card>
             <T muted size={font.small}>
-              Angesehene Kacheln werden automatisch gespeichert. Für Wiesen ohne Netz kannst du den aktuellen Kartenausschnitt vorab laden.
+              Angesehene Kacheln werden automatisch gespeichert. Für Flächen ohne Netz kannst du den aktuellen Kartenausschnitt vorab laden.
             </T>
             <KeyValue k="Speicher belegt" v={`${cacheMb.toFixed(1)} MB`} />
             {dl ? (
@@ -178,9 +195,16 @@ function SettingsForm({ s }: { s: Settings }) {
 
       <SectionTitle>Daten</SectionTitle>
       <Button title="Sortenkatalog" icon="food-apple-outline" variant="secondary" onPress={() => router.push('/varieties')} />
+      <Button title="Pflegeplanung" icon="calendar-clock" variant="secondary" onPress={() => router.push('/tasks')} />
+      <T muted size={font.small}>Export (eigene und geteilte Bäume, genaue Positionen, lesbare Statusnamen):</T>
+      <Row gap={space.sm}>
+        <Button title="CSV je Baum" icon="file-delimited-outline" variant="secondary" onPress={() => exportCSV()} style={{ flex: 1 }} />
+        <Button title="CSV je Sorte" icon="file-delimited-outline" variant="secondary" onPress={() => exportGraftCSV()} style={{ flex: 1 }} />
+      </Row>
       <Row gap={space.sm}>
         <Button title="GeoJSON" icon="map-outline" variant="secondary" onPress={() => exportGeoJSON()} style={{ flex: 1 }} />
-        <Button title="CSV" icon="file-delimited-outline" variant="secondary" onPress={() => exportCSV()} style={{ flex: 1 }} />
+        <Button title="KML" icon="earth" variant="secondary" onPress={() => exportKML()} style={{ flex: 1 }} />
+        <Button title="GPX" icon="map-marker-path" variant="secondary" onPress={() => exportGPX()} style={{ flex: 1 }} />
       </Row>
       <Button title="Datensicherung (JSON)" icon="database-export-outline" variant="secondary" onPress={() => exportBackup()} />
 

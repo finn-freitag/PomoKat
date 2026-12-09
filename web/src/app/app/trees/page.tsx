@@ -1,3 +1,5 @@
+import { parseSpeciesFilter } from '@pomokat/shared';
+
 import { requireUser } from '@/lib/auth/current';
 import { listTrees } from '@/lib/data/queries';
 import { TreeList } from './TreeList';
@@ -10,7 +12,7 @@ export default async function TreesPage(props: PageProps<'/app/trees'>) {
   const trees = await listTrees(user.id);
   return (
     <div className="container page">
-      <TreeList trees={trees} initialFilter={typeof sp.filter === 'string' ? sp.filter : 'all'} initialMonth={typeof sp.month === 'string' ? Number(sp.month) : null} />
+      <TreeList trees={trees} initialFilter={typeof sp.filter === 'string' ? sp.filter : 'all'} initialMonth={typeof sp.month === 'string' ? Number(sp.month) : null} initialSpecies={parseSpeciesFilter(sp.species)} />
     </div>
   );
 }

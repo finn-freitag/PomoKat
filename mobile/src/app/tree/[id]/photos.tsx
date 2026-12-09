@@ -1,5 +1,5 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -8,8 +8,8 @@ import { PhotoThumb } from '@/components/domain';
 import { useToast } from '@/components/Toast';
 import { Button, ChoiceGroup, EmptyState, Icon, Input, Row, Screen, T } from '@/components/ui';
 import { deletePhoto, getTree, listPhotos, updatePhoto } from '@/db/repo';
-import { PHOTO_KINDS, photoKindLabel } from '@/domain/constants';
-import type { Photo, PhotoKind } from '@/domain/types';
+import { PHOTO_GROUPS, PHOTO_KINDS, photoKindLabel } from '@/domain/constants';
+import { canEdit, type Photo, type PhotoKind } from '@/domain/types';
 import { formatDate, MONTHS } from '@/lib/date';
 import { useData } from '@/lib/store';
 import { askPhotoSource, capturePhoto, deletePhotoFile } from '@/services/photos';
@@ -22,23 +22,27 @@ export default function PhotosScreen() {
   const { data: tree } = useData(() => getTree(id), [id]);
   const { data: photos = [] } = useData(() => listPhotos(id), [id]);
   const [kindFilter, setKindFilter] = useState<PhotoKind | null>(null);
+  const [group, setGroup] = useState<(typeof PHOTO_GROUPS)[number]['value'] | null>(null);
+  const groupDef = PHOTO_GROUPS.find((g) => g.value === group) ?? null;
   const [viewerId, setViewerId] = useState<string | null>(open ?? null);
   const viewer = photos.find((p) => p.id === viewerId) ?? null;
   const setViewer = (p: Photo | null) => setViewerId(p?.id ?? null);
   const [compare, setCompare] = useState<string[] | null>(null); // Auswahlmodus
   const [compareShow, setCompareShow] = useState<[Photo, Photo] | null>(null);
 
-  const shown = kindFilter ? photos.filter((p) => p.kind === kindFilter) : photos;
+  const shown = photos.filter((p) => (kindFilter ? p.kind === kindFilter : !groupDef || groupDef.kinds.includes(p.kind)));
+  // Bestimmungsfotos nach Fotoart gruppieren, sonst nach Saison
+  const byKind = group === 'bestimmung';
+  // Freigabe „nur lesen“: keine Fotos aufnehmen, bearbeiten oder löschen
+  const editable = !tree || canEdit(tree);
 
-  // Gruppierung nach Saison (Jahr + Monat)
-  const groups = useMemo(() => {
-    const m = new Map<string, Photo[]>();
-    for (const p of shown) {
-      const key = p.taken_at.slice(0, 7);
-      m.set(key, [...(m.get(key) ?? []), p]);
-    }
-    return [...m.entries()];
-  }, [shown]);
+  // Gruppierung nach Saison (Jahr + Monat) bzw. bei Bestimmungsfotos nach Fotoart
+  const groupMap = new Map<string, Photo[]>();
+  for (const p of byKind ? PHOTO_KINDS.flatMap((k) => shown.filter((x) => x.kind === k.value)) : shown) {
+    const key = byKind ? `kind:${p.kind}` : p.taken_at.slice(0, 7);
+    groupMap.set(key, [...(groupMap.get(key) ?? []), p]);
+  }
+  const groups = [...groupMap.entries()];
 
   // Schnellvergleich: letztes „Nachher“ ↔ neuestes Foto
   const lastAfter = photos.find((p) => p.kind === 'nachher');
@@ -61,17 +65,19 @@ export default function PhotosScreen() {
       footer={
         <Row gap={space.sm}>
           <Button title={compare ? 'Abbrechen' : 'Vergleichen'} icon="compare" variant="secondary" onPress={() => setCompare(compare ? null : [])} style={{ flex: 1 }} disabled={photos.length < 2} />
-          <Button
-            title="Foto"
-            icon="camera"
-            onPress={() =>
-              askPhotoSource(async (src) => {
-                const pid = await capturePhoto(src, { tree_id: id, kind: kindFilter ?? 'allgemein' });
-                if (pid) toast({ message: 'Foto gespeichert' });
-              })
-            }
-            style={{ flex: 1 }}
-          />
+          {editable ? (
+            <Button
+              title="Foto"
+              icon="camera"
+              onPress={() =>
+                askPhotoSource(async (src) => {
+                  const pid = await capturePhoto(src, { tree_id: id, kind: kindFilter ?? 'allgemein' });
+                  if (pid) toast({ message: 'Foto gespeichert' });
+                })
+              }
+              style={{ flex: 1 }}
+            />
+          ) : null}
         </Row>
       }>
       <Stack.Screen options={{ title: `Fotos · Baum ${tree?.label ?? ''}` }} />
@@ -87,8 +93,26 @@ export default function PhotosScreen() {
       ) : null}
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
-        <ChoiceGroup options={PHOTO_KINDS.map((k) => ({ value: k.value, label: k.label, icon: k.icon }))} value={kindFilter} onChange={setKindFilter} allowDeselect />
+        <ChoiceGroup
+          options={PHOTO_GROUPS.map((g) => ({ value: g.value, label: `${g.label} (${photos.filter((p) => g.kinds.includes(p.kind)).length})` }))}
+          value={group}
+          onChange={(v) => {
+            setGroup(v);
+            setKindFilter(null);
+          }}
+          allowDeselect
+        />
       </ScrollView>
+      {groupDef && groupDef.kinds.length > 1 ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
+          <ChoiceGroup
+            options={PHOTO_KINDS.filter((k) => groupDef.kinds.includes(k.value)).map((k) => ({ value: k.value, label: k.label, icon: k.icon }))}
+            value={kindFilter}
+            onChange={setKindFilter}
+            allowDeselect
+          />
+        </ScrollView>
+      ) : null}
 
       {!shown.length ? <EmptyState icon="image-off-outline" title="Keine Fotos" text="Mit „Foto“ unten ein Bild aufnehmen." /> : null}
 
@@ -97,7 +121,7 @@ export default function PhotosScreen() {
           <View style={styles.timelineHead}>
             <View style={styles.timelineDot} />
             <T bold size={font.title}>
-              {MONTHS[Number(key.slice(5, 7)) - 1]} {key.slice(0, 4)}
+              {key.startsWith('kind:') ? photoKindLabel(key.slice(5) as PhotoKind) : `${MONTHS[Number(key.slice(5, 7)) - 1]} ${key.slice(0, 4)}`}
             </T>
           </View>
           <View style={styles.grid}>
@@ -113,6 +137,7 @@ export default function PhotosScreen() {
       <PhotoViewer
         key={viewer?.id ?? 'none'}
         photo={viewer}
+        editable={editable}
         onClose={() => setViewer(null)}
         onDelete={(p) =>
           Alert.alert('Foto löschen?', undefined, [
@@ -134,7 +159,7 @@ export default function PhotosScreen() {
   );
 }
 
-function PhotoViewer({ photo, onClose, onDelete }: { photo: Photo | null; onClose: () => void; onDelete: (p: Photo) => void }) {
+function PhotoViewer({ photo, editable, onClose, onDelete }: { photo: Photo | null; editable: boolean; onClose: () => void; onDelete: (p: Photo) => void }) {
   const insets = useSafeAreaInsets();
   const [caption, setCaption] = useState(photo?.caption ?? '');
   const [kind, setKind] = useState<PhotoKind>(photo?.kind ?? 'allgemein');
@@ -153,6 +178,7 @@ function PhotoViewer({ photo, onClose, onDelete }: { photo: Photo | null; onClos
           </Pressable>
         </Row>
         <PhotoImage photo={photo} style={{ flex: 1 }} contentFit="contain" />
+        {editable ? (
         <ScrollView style={{ maxHeight: 300 }} contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: insets.bottom + space.lg }}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
             <ChoiceGroup options={PHOTO_KINDS.map((k) => ({ value: k.value, label: k.label }))} value={kind} onChange={(v) => v && setKind(v)} />
@@ -163,6 +189,9 @@ function PhotoViewer({ photo, onClose, onDelete }: { photo: Photo | null; onClos
             <Button title="Speichern" icon="check" onPress={save} style={{ flex: 1.5 }} />
           </Row>
         </ScrollView>
+        ) : photo.caption ? (
+          <Text style={[styles.viewerTitle, { padding: space.lg, paddingBottom: insets.bottom + space.lg }]}>{photo.caption}</Text>
+        ) : null}
       </View>
     </Modal>
   );

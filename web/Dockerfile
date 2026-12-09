@@ -32,10 +32,15 @@ COPY --from=build --chown=pomokat:pomokat /repo/web/.next/standalone ./
 COPY --from=build --chown=pomokat:pomokat /repo/web/.next/static ./web/.next/static
 COPY --from=build --chown=pomokat:pomokat /repo/web/public ./web/public
 COPY --from=build --chown=pomokat:pomokat /repo/web/drizzle ./web/drizzle
-# Admin-Werkzeug (Passwort-Reset ohne E-Mail) mit seinen Abhängigkeiten
-COPY --from=build --chown=pomokat:pomokat /repo/web/scripts ./web/scripts
+# Admin-Werkzeug (Passwort-Reset ohne E-Mail) mit seinen Abhängigkeiten.
+# Nur admin.mjs – das Entwicklungs-Seed-Skript (bekannte Passwörter) gehört nicht ins Image.
+COPY --from=build --chown=pomokat:pomokat /repo/web/scripts/admin.mjs ./web/scripts/admin.mjs
 COPY --from=build --chown=pomokat:pomokat /repo/node_modules/postgres ./node_modules/postgres
 COPY --from=build --chown=pomokat:pomokat /repo/node_modules/@node-rs ./node_modules/@node-rs
+# Bildverarbeitung (Entfernen von EXIF/GPS beim Upload) mit nativen libvips-Binärdateien
+COPY --from=build --chown=pomokat:pomokat /repo/node_modules/sharp ./node_modules/sharp
+COPY --from=build --chown=pomokat:pomokat /repo/node_modules/@img ./node_modules/@img
+COPY --from=build --chown=pomokat:pomokat /repo/node_modules/detect-libc ./node_modules/detect-libc
 USER pomokat
 VOLUME ["/data/uploads"]
 EXPOSE 3000

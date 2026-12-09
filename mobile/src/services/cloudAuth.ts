@@ -68,7 +68,28 @@ async function readError(res: Response) {
   }
 }
 
+/** Lokale Entwicklungs-Hosts, für die unverschlüsseltes http:// erlaubt bleibt. */
+const LOCAL_HOSTS = ['localhost', '127.0.0.1', '10.0.2.2', '[::1]'];
+
+/**
+ * Passwort, Tokens und Baumdaten nie im Klartext senden: http:// nur für
+ * lokale Entwicklungsserver zulassen.
+ */
+export function assertSecureUrl(url: string) {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    throw new CloudError('Ungültige Server-Adresse.');
+  }
+  if (u.protocol === 'https:') return;
+  const host = u.hostname.toLowerCase();
+  if (u.protocol === 'http:' && (LOCAL_HOSTS.includes(host) || host.endsWith('.local'))) return;
+  throw new CloudError('Bitte eine https://-Adresse verwenden (unverschlüsselte Verbindungen werden nicht unterstützt).');
+}
+
 export async function fetchInstance(url: string): Promise<InstanceInfo> {
+  assertSecureUrl(url);
   let res: Response;
   try {
     res = await fetch(`${url}/api/v1/instance`, { headers: { Accept: 'application/json' } });
@@ -98,37 +119,50 @@ export async function loginRequest(url: string, identifier: string, password: st
   return t;
 }
 
-let refreshing: Promise<boolean> | null = null;
+/**
+ * Ergebnis eines Token-Refresh:
+ * - ok: neue Tokens gespeichert
+ * - invalid: Refresh-Token abgelehnt (401) – Sitzung ist wirklich beendet
+ * - error: Server-/Netzfehler (5xx, 429, offline) – Tokens bleiben, später erneut
+ */
+export type RefreshOutcome = 'ok' | 'invalid' | 'error';
 
-async function refresh(url: string): Promise<boolean> {
-  refreshing ??= (async () => {
+let refreshing: Promise<RefreshOutcome> | null = null;
+
+async function refresh(url: string): Promise<RefreshOutcome> {
+  refreshing ??= (async (): Promise<RefreshOutcome> => {
     const t = await readTokens();
-    if (!t) return false;
+    if (!t) return 'invalid';
     try {
       const res = await fetch(`${url}/api/v1/auth/refresh`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: t.refresh }) });
       if (res.status === 401) {
         await writeTokens(null);
-        return false;
+        return 'invalid';
       }
-      if (!res.ok) return false;
+      if (!res.ok) return 'error';
       const j = (await res.json()) as { access_token: string; refresh_token: string; expires_in: number };
       await writeTokens({ access: j.access_token, refresh: j.refresh_token, expiresAt: Date.now() + (j.expires_in - 60) * 1000 });
-      return true;
+      return 'ok';
     } catch {
-      return false;
+      return 'error';
     }
   })().finally(() => (refreshing = null));
   return refreshing;
 }
+
+const SESSION_ENDED = 'Sitzung abgelaufen – bitte neu anmelden.';
+const UNREACHABLE = 'Server nicht erreichbar.';
 
 /** Ein abgelaufenes Access-Token wird automatisch erneuert. */
 export async function authHeader(url: string): Promise<Record<string, string>> {
   let t = await readTokens();
   if (!t) throw new CloudError('Nicht angemeldet', 401);
   if (Date.now() > t.expiresAt) {
-    await refresh(url);
+    const r = await refresh(url);
+    // Server/Netz gestört: nicht abmelden (Status 0), beim nächsten Sync erneut versuchen
+    if (r === 'error') throw new CloudError(UNREACHABLE, 0);
     t = await readTokens();
-    if (!t) throw new CloudError('Sitzung abgelaufen – bitte neu anmelden.', 401);
+    if (!t) throw new CloudError(SESSION_ENDED, 401);
   }
   return { Authorization: `Bearer ${t.access}` };
 }
@@ -141,13 +175,19 @@ export async function api<T>(url: string, path: string, init: RequestInit = {}):
     try {
       res = await fetch(`${url}${path}`, { ...init, headers });
     } catch {
-      throw new CloudError('Server nicht erreichbar.');
+      throw new CloudError(UNREACHABLE);
     }
-    if (res.status === 401 && attempt === 0 && (await refresh(url))) continue;
+    if (res.status === 401 && attempt === 0) {
+      const r = await refresh(url);
+      if (r === 'ok') continue;
+      // Nur ein abgelehntes Refresh-Token beendet die Sitzung – Server-/Netzfehler nicht
+      if (r === 'error') throw new CloudError(UNREACHABLE, 0);
+      throw new CloudError(SESSION_ENDED, 401);
+    }
     if (!res.ok) throw new CloudError(await readError(res), res.status);
     return (await res.json()) as T;
   }
-  throw new CloudError('Sitzung abgelaufen – bitte neu anmelden.', 401);
+  throw new CloudError(SESSION_ENDED, 401);
 }
 
 export async function logoutRequest(url: string) {

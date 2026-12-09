@@ -2,9 +2,9 @@ import { randomBytes } from 'node:crypto';
 
 import { sql } from 'drizzle-orm';
 
-import { apiError, json, withAuth } from '@/lib/api';
+import { apiError, json, readUpload, withAuth } from '@/lib/api';
 import { db } from '@/lib/db';
-import { avatarKey, deletePhotoFile, savePhotoFile, sniffImage } from '@/lib/storage';
+import { avatarKey, deletePhotoFile, savePhotoFile, sniffImage, stripMetadata } from '@/lib/storage';
 
 const MAX = 3 * 1024 * 1024;
 
@@ -18,16 +18,14 @@ async function currentKey(userId: string) {
  * es vorher auf 512 × 512 px) oder multipart/form-data mit Feld "file".
  */
 export const PUT = withAuth(async (req, auth) => {
-  if (Number(req.headers.get('content-length') ?? 0) > MAX + 10000) return apiError('Bild zu groß (max. 3 MB)', 413);
-  let bytes: Uint8Array;
-  if ((req.headers.get('content-type') ?? '').startsWith('multipart/form-data')) {
-    const f = (await req.formData()).get('file');
-    if (!(f instanceof Blob)) return apiError('Feld "file" fehlt', 400);
-    bytes = new Uint8Array(await f.arrayBuffer());
-  } else bytes = new Uint8Array(await req.arrayBuffer());
-  if (bytes.length > MAX) return apiError('Bild zu groß (max. 3 MB)', 413);
-  const mime = sniffImage(bytes);
-  if (!mime || mime === 'image/heic') return apiError('Nur JPEG, PNG oder WebP', 415);
+  const up = await readUpload(req, MAX, 'Bild zu groß (max. 3 MB)');
+  if (!up.ok) return apiError(up.error, up.status);
+  const sniffed = sniffImage(up.bytes);
+  if (!sniffed || sniffed === 'image/heic') return apiError('Nur JPEG, PNG oder WebP', 415);
+  // Metadaten (u. a. GPS-Position aus EXIF) entfernen – Profilbilder sind öffentlich
+  const clean = await stripMetadata(up.bytes, sniffed);
+  if (!clean) return apiError('Bild konnte nicht gelesen werden', 415);
+  const { bytes, mime } = clean;
   const old = await currentKey(auth.user.id);
   const key = avatarKey(auth.user.id, randomBytes(6).toString('hex'), mime);
   await savePhotoFile(key, bytes, mime);
