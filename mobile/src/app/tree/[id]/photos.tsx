@@ -1,9 +1,9 @@
-import { Image } from 'expo-image';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { PhotoImage } from '@/components/PhotoImage';
 import { PhotoThumb } from '@/components/domain';
 import { useToast } from '@/components/Toast';
 import { Button, ChoiceGroup, EmptyState, Icon, Input, Row, Screen, T } from '@/components/ui';
@@ -152,7 +152,7 @@ function PhotoViewer({ photo, onClose, onDelete }: { photo: Photo | null; onClos
             <Icon name="close" size={34} color="#fff" />
           </Pressable>
         </Row>
-        <Image source={{ uri: photo.uri }} style={{ flex: 1 }} contentFit="contain" />
+        <PhotoImage photo={photo} style={{ flex: 1 }} contentFit="contain" />
         <ScrollView style={{ maxHeight: 300 }} contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: insets.bottom + space.lg }}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
             <ChoiceGroup options={PHOTO_KINDS.map((k) => ({ value: k.value, label: k.label }))} value={kind} onChange={(v) => v && setKind(v)} />
@@ -182,7 +182,7 @@ function CompareViewer({ pair, onClose }: { pair: [Photo, Photo] | null; onClose
         </Row>
         {pair.map((p) => (
           <View key={p.id} style={{ flex: 1, padding: space.xs }}>
-            <Image source={{ uri: p.uri }} style={{ flex: 1, borderRadius: radius.sm }} contentFit="contain" />
+            <PhotoImage photo={p} style={{ flex: 1, borderRadius: radius.sm }} contentFit="contain" />
             <Text style={styles.compareLabel}>
               {photoKindLabel(p.kind)} · {formatDate(p.taken_at)}
             </Text>

@@ -3,6 +3,7 @@ import * as Haptics from 'expo-haptics';
 import type { ReactNode } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Platform,
   Pressable,
   ScrollView,
@@ -28,6 +29,18 @@ export function haptic(kind: 'light' | 'success' | 'warning' = 'light') {
   if (Platform.OS === 'web') return;
   if (kind === 'light') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
   else Haptics.notificationAsync(kind === 'success' ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Warning).catch(() => {});
+}
+
+/** Bestätigungsdialog für destruktive Aktionen (nativ: Alert, Web: confirm). */
+export function confirmDestructive(title: string, message: string, okLabel: string, onOk: () => void) {
+  if (Platform.OS === 'web') {
+    if (window.confirm(`${title}\n\n${message}`)) onOk();
+    return;
+  }
+  Alert.alert(title, message, [
+    { text: 'Abbrechen', style: 'cancel' },
+    { text: okLabel, style: 'destructive', onPress: onOk },
+  ]);
 }
 
 // ───────────── Layout ─────────────
@@ -284,11 +297,31 @@ export function Input(props: TextInputProps) {
   return <TextInput placeholderTextColor={colors.textMuted} {...props} style={[styles.input, props.multiline && { minHeight: 110, textAlignVertical: 'top' }, props.style]} />;
 }
 
-export function NumberStepper({ value, onChange, step = 1, min, max, placeholder, suffix }: { value: number | null; onChange: (v: number | null) => void; step?: number; min?: number; max?: number; placeholder?: string; suffix?: string }) {
+export function NumberStepper({
+  value,
+  onChange,
+  step = 1,
+  min,
+  max,
+  start,
+  placeholder,
+  suffix,
+}: {
+  value: number | null;
+  onChange: (v: number | null) => void;
+  step?: number;
+  min?: number;
+  max?: number;
+  /** Erster Wert beim Tippen auf +/− im leeren Feld (Standard: eine Schrittweite, z. B. 15 min). */
+  start?: number;
+  placeholder?: string;
+  suffix?: string;
+}) {
   const clamp = (n: number) => Math.min(max ?? Infinity, Math.max(min ?? -Infinity, n));
+  const first = () => clamp(start ?? step);
   return (
     <Row gap={space.sm}>
-      <Pressable accessibilityLabel="weniger" style={styles.stepBtn} onPress={() => onChange(clamp((value ?? 0) - step))}>
+      <Pressable accessibilityLabel="weniger" style={styles.stepBtn} onPress={() => onChange(value == null ? first() : clamp(value - step))}>
         <Icon name="minus" size={28} />
       </Pressable>
       <TextInput
@@ -303,7 +336,7 @@ export function NumberStepper({ value, onChange, step = 1, min, max, placeholder
         style={[styles.input, { flex: 1, flexBasis: 0, minWidth: 0, textAlign: 'center', fontSize: font.title, fontWeight: '700' }]}
       />
       {suffix ? <T bold>{suffix}</T> : null}
-      <Pressable accessibilityLabel="mehr" style={styles.stepBtn} onPress={() => onChange(clamp(value == null ? (min ?? 0) : value + step))}>
+      <Pressable accessibilityLabel="mehr" style={styles.stepBtn} onPress={() => onChange(value == null ? first() : clamp(value + step))}>
         <Icon name="plus" size={28} />
       </Pressable>
     </Row>

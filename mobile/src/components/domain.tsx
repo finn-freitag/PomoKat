@@ -1,4 +1,3 @@
-import { Image } from 'expo-image';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { BONITUR, STATUS } from '@/domain/constants';
@@ -6,6 +5,7 @@ import type { DeterminationStatus, Photo, TreeSummary } from '@/domain/types';
 import { formatDate, relativeFromNow } from '@/lib/date';
 import type { YieldYear } from '@/db/repo';
 import { colors, font, radius, space, touch } from '@/theme';
+import { PhotoImage } from './PhotoImage';
 import { Badge, haptic, Icon, Row, T } from './ui';
 
 export function StatusBadge({ status }: { status: DeterminationStatus | null }) {
@@ -101,9 +101,10 @@ export function TreeRow({ t, onPress, selected, selectMode }: { t: TreeSummary; 
           {t.varieties || 'Sorte noch nicht erfasst'}
         </T>
         <T muted size={font.small} numberOfLines={2}>
-          {[t.meadow_name ?? 'ohne Fläche', `Schnitt: ${relativeFromNow(t.last_cut)}`].join(' · ')}
+          {[t.meadow_name ?? 'ohne Fläche', `Schnitt: ${relativeFromNow(t.last_cut)}`, t.owner_name ? `geteilt von ${t.owner_name}` : null].filter(Boolean).join(' · ')}
         </T>
       </View>
+      {t.pick_allowed ? <Icon name="hand-heart-outline" size={24} color={colors.accent} /> : null}
       {!selectMode ? <Icon name="chevron-right" size={28} color={colors.textMuted} /> : null}
     </Pressable>
   );
@@ -112,7 +113,7 @@ export function TreeRow({ t, onPress, selected, selectMode }: { t: TreeSummary; 
 export function PhotoThumb({ photo, size = 96, onPress, label }: { photo: Photo; size?: number; onPress?: () => void; label?: string }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="imagebutton" accessibilityLabel={label ?? 'Foto'} style={{ width: size, gap: 2 }}>
-      <Image source={{ uri: photo.uri }} style={{ width: size, height: size, borderRadius: radius.sm, backgroundColor: colors.surfaceAlt }} contentFit="cover" transition={100} />
+      <PhotoImage photo={photo} style={{ width: size, height: size, borderRadius: radius.sm, backgroundColor: colors.surfaceAlt }} />
       {label ? (
         <Text style={{ fontSize: 12, color: colors.textMuted }} numberOfLines={1}>
           {label}

@@ -3,10 +3,12 @@ import { useEffect, useState } from 'react';
 import { Alert } from 'react-native';
 
 import { DictationInput } from '@/components/DictationInput';
-import { Button, Card, Chip, ChoiceGroup, Field, Input, NumberStepper, Row, Screen, SectionTitle, T, Toggle } from '@/components/ui';
-import { deleteTree, getMeadow, getTree, listMeadows, updateTree } from '@/db/repo';
-import { DEFAULT_VISIBILITY, ROOTSTOCKS, STEM_FORMS, VISIBILITY_LABELS } from '@/domain/constants';
-import type { PublicVisibility, StemForm, Tree } from '@/domain/types';
+import { Button, Card, Chip, ChoiceGroup, Field, Input, NumberStepper, Row, Screen, SectionTitle, T } from '@/components/ui';
+import { VisibilityEditor } from '@/components/VisibilityEditor';
+import { deleteTree, getAccountVisibility, getMeadow, getTree, listMeadows, updateTree } from '@/db/repo';
+import { ROOTSTOCKS, SELF_PICK_LABEL, SELF_PICK_TREE_OPTIONS, STEM_FORMS } from '@/domain/constants';
+import { canEdit, isOwnerOrLocal, type StemForm, type Tree, type VisibilityOverride } from '@/domain/types';
+import { resolveVisibility } from '@pomokat/shared';
 import { goBack } from '@/lib/nav';
 import { useData } from '@/lib/store';
 import { font, space } from '@/theme';
@@ -15,23 +17,22 @@ export default function TreeEditScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: meadows = [] } = useData(listMeadows);
   const [t, setT] = useState<Tree | null>(null);
-  const [inheritVis, setInheritVis] = useState(true);
+  const [accountVis, setAccountVis] = useState<VisibilityOverride>(null);
 
   useEffect(() => {
-    getTree(id).then((tree) => {
-      setT(tree);
-      setInheritVis(!tree?.visibility);
-    });
+    getTree(id).then(setT);
+    getAccountVisibility().then(setAccountVis);
   }, [id]);
 
   const meadowId = t?.meadow_id ?? null;
   const { data: meadow } = useData(() => (meadowId ? getMeadow(meadowId) : Promise.resolve(null)), [meadowId]);
-  const meadowVis: PublicVisibility = meadow?.visibility ?? DEFAULT_VISIBILITY;
+  const parentVis = resolveVisibility(accountVis, meadow?.visibility ?? null);
 
   if (!t) return <Screen><T muted>Lädt …</T></Screen>;
 
   const set = <K extends keyof Tree>(k: K, v: Tree[K]) => setT({ ...t, [k]: v });
-  const vis = t.visibility ?? meadowVis;
+  const owner = isOwnerOrLocal(t);
+  const pick = t.self_pick == null ? 'inherit' : t.self_pick ? 'yes' : 'no';
 
   async function save() {
     if (!t) return;
@@ -43,7 +44,8 @@ export default function TreeEditScreen() {
       rootstock: t.rootstock?.trim() || null,
       notes: t.notes?.trim() || null,
       sponsorship: t.sponsorship?.trim() || null,
-      visibility: inheritVis ? null : vis,
+      self_pick: t.self_pick,
+      ...(owner ? { visibility: t.visibility } : {}),
     });
     goBack();
   }
@@ -73,12 +75,12 @@ export default function TreeEditScreen() {
       </Field>
 
       <Field label="Fläche">
-        <ChoiceGroup options={meadows.map((m) => ({ value: m.id, label: m.name }))} value={t.meadow_id} onChange={(v) => set('meadow_id', v)} allowDeselect />
+        <ChoiceGroup options={meadows.filter((m) => (m.owner_id ?? null) === (t.owner_id ?? null) && canEdit(m)).map((m) => ({ value: m.id, label: m.name }))} value={t.meadow_id} onChange={(v) => set('meadow_id', v)} allowDeselect />
         {!meadows.length ? <T muted size={font.small}>Noch keine Flächen angelegt.</T> : null}
       </Field>
 
       <Field label="Pflanzjahr" hint="Bei Altbäumen geschätzt – lieber ungefähr als gar nicht.">
-        <NumberStepper value={t.planting_year} onChange={(v) => set('planting_year', v == null ? null : Math.round(v))} min={1800} max={year} placeholder="unbekannt" />
+        <NumberStepper value={t.planting_year} onChange={(v) => set('planting_year', v == null ? null : Math.round(v))} min={1800} max={year} start={year} placeholder="unbekannt" />
         <Row wrap gap={space.sm}>
           {[year, year - 1, year - 5, year - 10].map((y) => (
             <Chip key={y} label={String(y)} selected={t.planting_year === y} onPress={() => set('planting_year', y)} />
@@ -107,18 +109,24 @@ export default function TreeEditScreen() {
         <DictationInput value={t.notes ?? ''} onChangeText={(v) => set('notes', v)} placeholder="Zustand, Besonderheiten …" />
       </Field>
 
-      <SectionTitle>Öffentliche Infoseite (QR-Plakette)</SectionTitle>
+      <SectionTitle>{SELF_PICK_LABEL}</SectionTitle>
       <Card>
+        <ChoiceGroup options={SELF_PICK_TREE_OPTIONS} value={pick} onChange={(v) => set('self_pick', v === 'yes' ? 1 : v === 'no' ? 0 : null)} />
         <T muted size={font.small}>
-          Steuert, was später über den QR-Code am Baum öffentlich sichtbar ist. Pflegenotizen, Erträge und Adressen sind nie öffentlich.
+          „Wie Fläche“: {meadow ? (meadow.self_pick ? 'auf dieser Fläche erlaubt' : 'auf dieser Fläche nicht erlaubt') : 'ohne Fläche nicht erlaubt'}.
         </T>
-        <Toggle label="Einstellungen der Fläche übernehmen" value={inheritVis} onChange={setInheritVis} />
-        {(Object.keys(VISIBILITY_LABELS) as (keyof PublicVisibility)[]).map((k) => (
-          <Toggle key={k} label={VISIBILITY_LABELS[k]} value={vis[k]} onChange={(v) => !inheritVis && set('visibility', { ...vis, [k]: v })} hint={inheritVis ? 'von der Fläche' : undefined} />
-        ))}
       </Card>
 
-      <Button title="Baum löschen" icon="delete-outline" variant="danger" onPress={remove} />
+      <SectionTitle>Öffentliche Infoseite (QR-Plakette)</SectionTitle>
+      <Card>
+        {owner ? (
+          <VisibilityEditor value={t.visibility} parent={parentVis} onChange={(v) => set('visibility', v)} inheritLabel="Einstellungen der Fläche übernehmen" />
+        ) : (
+          <T muted>Geteilt von {t.owner_name ?? 'einem anderen Nutzer'} – die Sichtbarkeit kann nur der Eigentümer ändern.</T>
+        )}
+      </Card>
+
+      {owner ? <Button title="Baum löschen" icon="delete-outline" variant="danger" onPress={remove} /> : null}
     </Screen>
   );
 }

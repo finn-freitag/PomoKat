@@ -6,6 +6,7 @@ import { Button, Card, Icon, KeyValue, Row, Screen, SectionTitle, T } from '@/co
 import { getMeadow, listTreeSummaries } from '@/db/repo';
 import { STATUS, STATUS_ORDER } from '@/domain/constants';
 import { formatArea, polygonArea } from '@/lib/geo';
+import { canEdit } from '@/domain/types';
 import { goToMap } from '@/lib/nav';
 import { useData } from '@/lib/store';
 import { colors, font, space } from '@/theme';
@@ -29,7 +30,7 @@ export default function MeadowScreen() {
       <Stack.Screen
         options={{
           title: meadow.name,
-          headerRight: () => (
+          headerRight: () => !canEdit(meadow) ? null : (
             <Pressable onPress={() => router.push(`/meadow/${id}/edit`)} accessibilityLabel="Fläche bearbeiten" style={{ padding: space.sm }}>
               <Icon name="pencil" size={28} color={colors.primaryDark} />
             </Pressable>
@@ -52,12 +53,14 @@ export default function MeadowScreen() {
           </T>
         </Row>
         {meadow.notes ? <T>{meadow.notes}</T> : null}
+        {meadow.owner_name ? <T muted size={font.small}>Geteilt von {meadow.owner_name}{meadow.role === 'read' ? ' (nur lesen)' : ''}</T> : null}
+        {meadow.self_pick ? <T size={font.small} style={{ color: colors.accent, fontWeight: '700' }}>Selbstpflücken erlaubt</T> : null}
       </Card>
 
-      <Button title="Sammel-Einsatz erfassen" icon="account-group" big onPress={() => router.push(`/meadow/${id}/batch`)} disabled={!trees.length} />
+      {canEdit(meadow) ? <Button title="Sammel-Einsatz erfassen" icon="account-group" big onPress={() => router.push(`/meadow/${id}/batch`)} disabled={!trees.length} /> : null}
       <Row gap={space.sm}>
         <Button title="Auf Karte" icon="map" variant="secondary" style={{ flex: 1 }} onPress={() => goToMap({ focusMeadow: id })} />
-        <Button title="Umriss ändern" icon="vector-polyline-edit" variant="secondary" style={{ flex: 1 }} onPress={() => goToMap({ editMeadow: id })} />
+        {canEdit(meadow) ? <Button title="Umriss ändern" icon="vector-polyline-edit" variant="secondary" style={{ flex: 1 }} onPress={() => goToMap({ editMeadow: id })} /> : null}
       </Row>
 
       <SectionTitle>Bäume</SectionTitle>

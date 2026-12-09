@@ -1,0 +1,41 @@
+# PomoKat-Cloud – Start auf einem frischen Server:
+#   1. diese Datei und .env.example herunterladen, .env.example als .env speichern und anpassen
+#   2. docker compose up -d
+# Die Web-App lauscht auf Port 3000 (WEB_PORT); davor gehört ein Reverse-Proxy mit HTTPS
+# (z. B. Caddy, Traefik oder nginx). Zum lokalen Bauen statt des GHCR-Images:
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+
+services:
+  web:
+    image: ghcr.io/finn-freitag/pomokat-web:${POMOKAT_VERSION:-latest}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-pomokat}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD in .env setzen}@db:5432/${POSTGRES_DB:-pomokat}
+      UPLOAD_DIR: /data/uploads
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    volumes:
+      - uploads:/data/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-pomokat}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD in .env setzen}
+      POSTGRES_DB: ${POSTGRES_DB:-pomokat}
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  db:
+  uploads:

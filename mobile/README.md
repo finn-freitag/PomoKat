@@ -1,6 +1,6 @@
 # PomoKat – Mobile-App
 
-Offline-App (React Native mit Expo SDK 58), mit der man Streuobstbäume direkt auf der Wiese dokumentiert.
+Offline-App (React Native mit Expo SDK 58), mit der man Streuobstbäume direkt auf der Wiese dokumentiert – optional synchronisiert mit einer PomoKat-Cloud.
 
 ## Funktionen
 
@@ -8,7 +8,7 @@ Offline-App (React Native mit Expo SDK 58), mit der man Streuobstbäume direkt a
 - **Bäume verorten:** Fadenkreuz auf den Stamm im Luftbild schieben. Alternativ **GPS mitteln**: 8 Sekunden lang wird gemessen und nach Genauigkeit gewichtet, weil GPS unter Baumkronen 3–5 m abweicht. Ein Baum, der innerhalb einer Fläche gesetzt wird, wird ihr automatisch zugeordnet.
 - **Luftbilder:** Esri World Imagery, amtliche DOP für NRW und Bayern (WMS, Open Data), OpenStreetMap oder eine eigene XYZ-URL.
 - **Offline-Karten:** Jede angesehene Kachel bleibt im Cache. Für Quellen, die es erlauben, lassen sich ganze Ausschnitte vorab herunterladen.
-- **Baumprofil:** Pflanzjahr, Stammform, Unterlage, Patenschaft, Notizen und eine dauerhafte Kurz-ID (z. B. `3tgsp`) für spätere QR-Plaketten.
+- **Baumprofil:** Pflanzjahr, Stammform, Unterlage, Patenschaft, Notizen und eine dauerhafte Kurz-ID (z. B. `3tgsp`) für QR-Plaketten (`/b/<id>` in der Cloud).
 - **Mehrsortenbäume:** beliebig viele Sorten pro Baum, jeweils mit Veredelungsjahr, Kronenbereich und Kennzeichnung der Hauptsorte.
 - **Bestimmungsstatus:** Unbestimmt / Verdacht / Gesichert, dazu Datum, Bestimmer/in, Begründung und Fotos von Frucht, Kelch und Stiel. Für unbestimmte Sorten gibt es einen Arbeitsnamen.
 - **Erfassung mit 2 Taps:** Erziehungsschnitt, Erhaltungsschnitt, Misteln und Wühlmausschutz werden mit einem Tipp gespeichert. Danach kann man den Eintrag rückgängig machen.
@@ -16,15 +16,23 @@ Offline-App (React Native mit Expo SDK 58), mit der man Streuobstbäume direkt a
 - **Sammel-Einsatz:** eine Maßnahme für viele Bäume einer Fläche auf einmal erfassen, mit Stunden und Beteiligten.
 - **Foto-Zeitstrahl:** Fotos nach Monaten gruppiert, getaggt als vorher, nachher, Frucht usw. Ein Vergleich stellt zwei Fotos nebeneinander, mit einem Tipp „letztes Nachher-Foto ↔ aktuelles Foto“.
 - **Für den Feldeinsatz:** Bedienelemente mindestens 56 px hoch, großer Kontrast, warmer Hintergrund gegen Blendung, haptisches Feedback, Diktierfunktion für alle Notizen.
-- **Fotos:** werden zuerst lokal gespeichert und landen in einer Upload-Warteschlange (Standard: nur über WLAN). Der Upload selbst kommt mit der Cloud-Synchronisation.
+- **Fotos:** werden zuerst lokal gespeichert und landen in einer Upload-Warteschlange (Standard: nur über WLAN). Mit Cloud-Konto werden sie hochgeladen; Fotos anderer Geräte und geteilter Bäume lädt die App bei Bedarf und speichert sie im Cache.
+- **PomoKat-Cloud (optional):** Unter „Mehr“ mit Server-Adresse, E-Mail/Username und Passwort anmelden (Konten entstehen nur auf der Website). Beim ersten Login werden vorhandene Daten auf Wunsch ins Konto übernommen. Synchronisiert wird beim Start, bei Netzwechsel, kurz nach Änderungen und per „Jetzt synchronisieren“ – offline geht nichts verloren. Beim Abmelden lassen sich die lokalen Daten behalten oder löschen.
+- **Freigaben:** Flächen und einzelne Bäume per Username zum Lesen oder Bearbeiten freigeben; geteilte Daten sind mit „geteilt von …“ gekennzeichnet und bei Lese-Freigaben schreibgeschützt.
+- **Selbstpflücken:** pro Fläche (Standard aus) und pro Baum (wie Fläche / erlaubt / nicht erlaubt); Filter in der Baumliste und roter Punkt auf der Karte.
+- **Sichtbarkeit:** Standard privat. Pro Konto, Fläche und Baum einstellbar (vererbt): öffentlich ja/nein, Position exakt/ungefähr/gar nicht, Sorte, Geschmack, Reife, Patenschaft, Pflanzjahr, Fotos, Ertragsdaten, Selbstpflücken.
+- **Mit Konto außerdem:** Profil-Kacheln der öffentlichen Profilseite konfigurieren, Arbeitsstunden pro Person und Fläche, QR-Plaketten als PDF teilen.
 - **Filter:** „Bestimmung offen“, „> 3 Jahre ohne Schnitt“, „ohne Sorte“, „ohne Position“ und Pflückreife nach Monat.
 - **Export:** GeoJSON (für QGIS und Behörden), CSV (mit Excel-tauglichen Umlauten) und eine vollständige JSON-Datensicherung.
 - **Sortenkatalog:** 31 verbreitete Streuobstsorten mit Pflück- und Genussreife sind dabei, eigene Sorten lassen sich ergänzen.
 
 ## Entwicklung
 
+Das Repository ist ein npm-Workspace (App, Cloud und `packages/shared`). Abhängigkeiten im **Repository-Root** installieren:
+
 ```bash
-npm install          # erzeugt über postinstall auch src/map/leafletAssets.ts
+npm install          # im Root; erzeugt über postinstall auch src/map/leafletAssets.ts
+cd mobile
 npx expo start       # Dev-Server
 npm run typecheck
 npx expo lint
@@ -42,7 +50,9 @@ In Expo Go zeigt die App stattdessen den Hinweis, das Mikrofon der Tastatur zu b
 
 ### Im Browser testen
 
-Die Web-Variante ist nur zum Entwickeln gedacht. `expo-sqlite` braucht im Browser die Header `Cross-Origin-Opener-Policy: same-origin` und `Cross-Origin-Embedder-Policy: credentialless`. Der Expo-Dev-Server setzt sie für die HTML-Seite nicht, deshalb braucht man einen kleinen lokalen Proxy davor.
+Die Web-Variante ist nur zum Entwickeln gedacht. `expo-sqlite` braucht im Browser die Header `Cross-Origin-Opener-Policy: same-origin` und `Cross-Origin-Embedder-Policy: credentialless`. Der Expo-Dev-Server setzt sie für die HTML-Seite nicht, deshalb braucht man einen kleinen lokalen Proxy davor. Für Sync-Tests kann die Web-Variante eine lokal laufende Cloud (`http://localhost:3000`) nutzen; die Cloud-API sendet dafür CORS-Header.
+
+Eine Standard-Server-Adresse für das Login-Feld lässt sich in `app.json` unter `expo.extra.defaultCloudUrl` vorbelegen.
 
 ## Aufbau
 
@@ -53,11 +63,11 @@ src/
   db/             SQLite: Schema und Migrationen (db.ts), Datenzugriff (repo.ts), Sortenliste
   domain/         Typen und fachliche Konstanten (Stammformen, Maßnahmen, Status …)
   map/            Leaflet-Karte (WebView bzw. iframe), Kachelquellen, Offline-Kachel-Cache
-  services/       Fotos, GPS (inkl. Mittelung), Upload-Warteschlange, Export
+  services/       Fotos, GPS (inkl. Mittelung), Upload-Warteschlange, Export, Cloud-Login (cloudAuth), Sync, Konto/Freigaben
   lib/            Hilfsfunktionen (Geo, Datum, IDs, Änderungs-Bus)
 ```
 
-**Vorbereitung für die Synchronisation:** Alle Datensätze haben UUIDs sowie `created_at`, `updated_at` und `deleted_at` (Soft-Delete). Damit kann die Cloud später Änderungen seit dem letzten Abgleich ermitteln. Bäume haben zusätzlich eine unveränderliche `short_id` für die QR-Kurz-URL `/b/<id>`. Die Sichtbarkeit auf der öffentlichen Infoseite wird schon jetzt pro Fläche oder Baum gepflegt.
+**Synchronisation:** Alle Datensätze haben UUIDs sowie `created_at`, `updated_at` und `deleted_at` (Soft-Delete). Schema v2 ergänzt `server_seq`, `dirty` (geänderte Felder) und `local_rev` sowie Eigentum und Freigabe-Rolle. Fachtypen, Konstanten, Kachelquellen, Sortenliste und das Sync-Protokoll kommen aus `packages/shared`. Das Verfahren (Last-Write-Wins pro Feld, Löschungen haben Vorrang, Neuabgleich bei geänderten Freigaben) ist in [`web/README.md`](../web/README.md#synchronisation-verfahren) beschrieben.
 
 ## Lizenz
 

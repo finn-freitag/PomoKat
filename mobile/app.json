@@ -2,19 +2,19 @@
   "expo": {
     "name": "PomoKat",
     "slug": "pomokat",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "pomokat",
     "userInterfaceStyle": "light",
     "ios": {
-      "icon": "./assets/expo.icon",
+      "icon": "./assets/images/icon.png",
       "bundleIdentifier": "org.pomokat.app",
       "supportsTablet": true
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#DDEBCF",
+        "backgroundColor": "#2F5D1E",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -33,7 +33,7 @@
         {
           "backgroundColor": "#F4F1EA",
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "imageWidth": 200
         }
       ],
       "expo-sqlite",
@@ -58,12 +58,16 @@
           "microphonePermission": "PomoKat nutzt das Mikrofon für die Diktierfunktion bei Notizen.",
           "speechRecognitionPermission": "PomoKat wandelt diktierte Notizen in Text um."
         }
-      ]
+      ],
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
     },
-    "description": "Open-Source-App zur Dokumentation von Streuobstbäumen für Pomologinnen und Pomologen."
+    "description": "Open-Source-App zur Dokumentation von Streuobstbäumen für Pomologinnen und Pomologen.",
+    "extra": {
+      "defaultCloudUrl": ""
+    }
   }
 }
