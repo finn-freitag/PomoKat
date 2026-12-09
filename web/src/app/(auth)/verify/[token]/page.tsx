@@ -1,19 +1,32 @@
 import Link from 'next/link';
 
-import { verifyEmailToken } from '@/lib/accounts';
+import { ActionForm, SubmitButton } from '@/components/forms';
+import { verifyAction } from '../../actions';
 
-export const metadata = { title: 'E-Mail bestätigen' };
+export const metadata = { title: 'E-Mail bestätigen', robots: { index: false } };
 
+/**
+ * Bestätigt erst nach Klick auf den Button (POST). Ein bloßer Seitenaufruf – etwa
+ * durch den Link-Scanner eines Mailanbieters – ändert nichts.
+ */
 export default async function VerifyPage(props: PageProps<'/verify/[token]'>) {
   const { token } = await props.params;
-  const ok = await verifyEmailToken(token);
   return (
-    <div className="narrow page stack">
-      <h1>{ok ? 'E-Mail bestätigt' : 'Link ungültig'}</h1>
-      <p>{ok ? 'Danke! Deine E-Mail-Adresse ist bestätigt.' : 'Der Link ist ungültig oder abgelaufen.'}</p>
-      <Link href="/login" className="btn">
-        Weiter
-      </Link>
+    <div className="narrow page stack-lg">
+      <h1>E-Mail-Adresse bestätigen</h1>
+      <div className="card">
+        <ActionForm action={verifyAction}>
+          <input type="hidden" name="token" value={token} />
+          <p>Bitte bestätige mit einem Klick, dass diese E-Mail-Adresse dir gehört.</p>
+          <SubmitButton big icon="check">
+            E-Mail-Adresse bestätigen
+          </SubmitButton>
+        </ActionForm>
+      </div>
+      <div className="stack small">
+        <Link href="/login">Zur Anmeldung</Link>
+        <Link href="/verify">Neue Bestätigungsmail anfordern</Link>
+      </div>
     </div>
   );
 }

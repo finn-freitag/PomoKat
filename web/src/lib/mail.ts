@@ -28,7 +28,7 @@ export function renderMailPreview(c: EmailContent): RenderedEmail {
  * Versendet eine Mail als multipart/alternative (HTML + Text). Das Logo hängt
  * Base64-kodiert als Inline-Anhang an – es wird nichts aus dem Netz nachgeladen.
  */
-export async function sendMail(to: string, content: EmailContent) {
+function getTransport() {
   if (!env.smtp) throw new Error('SMTP ist nicht konfiguriert.');
   transport ??= nodemailer.createTransport({
     host: env.smtp.host,
@@ -36,13 +36,35 @@ export async function sendMail(to: string, content: EmailContent) {
     secure: env.smtp.secure,
     auth: env.smtp.user ? { user: env.smtp.user, pass: env.smtp.pass } : undefined,
   });
+  return transport;
+}
+
+/** Beim Start: SMTP-Verbindung und Anmeldung prüfen und das Ergebnis ins Log schreiben. */
+export async function checkMailTransport() {
+  if (!env.smtp) {
+    console.log('[PomoKat] Kein SMTP konfiguriert: keine E-Mail-Bestätigung und kein Passwort-Reset per Mail.');
+    return;
+  }
+  try {
+    await getTransport().verify();
+    console.log(`[PomoKat] SMTP-Verbindung zu ${env.smtp.host}:${env.smtp.port} funktioniert.`);
+  } catch (e) {
+    console.error(`[PomoKat] SMTP-Verbindung zu ${env.smtp.host}:${env.smtp.port} fehlgeschlagen: ${(e as Error).message}`);
+  }
+}
+
+export async function sendMail(to: string, content: EmailContent) {
+  const t = getTransport();
   const m = renderMail(content);
-  await transport.sendMail({
-    from: env.smtp.from,
+  const info = await t.sendMail({
+    from: env.smtp!.from,
     to,
     subject: m.subject,
     text: m.text,
     html: m.html,
     attachments: [{ filename: 'pomokat.png', content: LOGO_PNG_BASE64, encoding: 'base64', contentType: 'image/png', cid: LOGO_CID, contentDisposition: 'inline' }],
   });
+  // Ohne Empfängeradresse protokollieren: Betreff und Antwort des Mailservers
+  if (info.rejected.length) console.warn(`[PomoKat] Mail „${m.subject}“ vom Mailserver abgelehnt: ${info.response}`);
+  else console.log(`[PomoKat] Mail „${m.subject}“ übergeben: ${info.response}`);
 }

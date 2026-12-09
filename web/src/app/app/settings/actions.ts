@@ -6,7 +6,7 @@ import { redirect } from 'next/navigation';
 
 import { sanitizeVisibility, type VisibilityOverride } from '@pomokat/shared';
 import type { FormState } from '@/components/forms';
-import { changeEmail, changePassword, changeUsername, deleteAccount } from '@/lib/accounts';
+import { changeEmail, changePassword, changeUsername, deleteAccount, resendVerificationMail } from '@/lib/accounts';
 import { clearSessionCookie, requireAuth } from '@/lib/auth/current';
 import { revokeAllSessions, revokeSession } from '@/lib/auth/sessions';
 import { db } from '@/lib/db';
@@ -29,6 +29,13 @@ export async function saveUsernameAction(_: FormState, fd: FormData): Promise<Fo
   if (!r.ok) return { error: r.error };
   revalidatePath('/', 'layout');
   return { ok: 'Benutzername geändert. Der alte Name bleibt reserviert und leitet auf dein Profil weiter.' };
+}
+
+export async function resendVerifyAction(): Promise<FormState> {
+  const a = await requireAuth();
+  if (a.user.email_verified_at) return { ok: 'Deine E-Mail-Adresse ist bereits bestätigt.' };
+  await resendVerificationMail(a.user.email).catch((e) => console.warn('[PomoKat] Bestätigungsmail fehlgeschlagen', e));
+  return { ok: `Wir haben einen neuen Bestätigungslink an ${a.user.email} geschickt (höchstens 5 pro Stunde). Schau bitte auch im Spam-Ordner nach.` };
 }
 
 export async function saveEmailAction(_: FormState, fd: FormData): Promise<FormState> {
