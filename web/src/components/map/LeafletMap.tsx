@@ -181,12 +181,12 @@ export default function LeafletMap(props: Props) {
   useEffect(() => {
     renderData();
     fit();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [treesKey, meadowsKey, markersKey, props.mode, props.fitKey]);
 
   useEffect(() => {
     renderTiles();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [props.tileSource, props.customTileUrl]);
 
   const drawStartKey = JSON.stringify(props.drawStart ?? []);

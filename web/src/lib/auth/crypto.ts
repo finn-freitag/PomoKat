@@ -5,9 +5,14 @@ export function randomToken(bytes = 32): string {
   return randomBytes(bytes).toString('base64url');
 }
 
-/** Tokens werden nur gehasht gespeichert – ein DB-Leak verrät keine gültigen Sitzungen. */
+/**
+ * Tokens werden nur gehasht gespeichert – ein DB-Leak verrät keine gültigen
+ * Sitzungen. Ist SECRET gesetzt, wird mit HMAC-SHA256 gehasht (ein Wechsel des
+ * SECRET meldet daher alle Sitzungen ab).
+ */
 export function sha256(s: string): string {
-  return createHash('sha256').update(s).digest('hex');
+  const key = process.env.SECRET;
+  return key ? createHmac('sha256', key).update(s).digest('hex') : createHash('sha256').update(s).digest('hex');
 }
 
 export function hmac(secret: string, s: string): string {

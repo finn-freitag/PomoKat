@@ -1,0 +1,13 @@
+**/node_modules
+**/.next
+**/.expo
+**/dist
+.git
+.secrets
+.claude
+mobile/android
+mobile/ios
+web/.env
+web/.env.local
+web/.test-uploads
+*.jks

@@ -1,3 +1,5 @@
+import Link from 'next/link';
+
 import { resolveVisibility, TILE_SOURCES } from '@pomokat/shared';
 import { ActionForm, SubmitButton } from '@/components/forms';
 import { Icon } from '@/components/Icon';
@@ -72,7 +74,7 @@ export default async function SettingsPage() {
       <section className="card stack">
         <h2 style={{ margin: 0 }}>Sichtbarkeit (Konto-Standard)</h2>
         <p className="muted" style={{ margin: 0 }}>
-          Gilt für alle Flächen und Bäume, solange dort nichts anderes eingestellt ist. Standard ist privat. Die Profilseite und ihre Kacheln stellst du unter <a href="/app/profile">Profil</a> ein.
+          Gilt für alle Flächen und Bäume, solange dort nichts anderes eingestellt ist. Standard ist privat. Die Profilseite und ihre Kacheln stellst du unter <Link href="/app/profile">Profil</Link> ein.
         </p>
         <AccountVisibility value={settings.default_visibility} base={resolveVisibility()} />
       </section>
