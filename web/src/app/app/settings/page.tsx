@@ -11,7 +11,8 @@ import { listSessions } from '@/lib/auth/sessions';
 import { getUserSettings } from '@/lib/data/queries';
 import { env } from '@/lib/env';
 import { fmtDateTime } from '@/lib/i18n';
-import { deleteAccountAction, revokeOthersAction, revokeSessionAction, saveEmailAction, saveNameAction, savePasswordAction, saveUsernameAction } from './actions';
+import { mailEnabled } from '@/lib/mail';
+import { deleteAccountAction, resendVerifyAction, revokeOthersAction, revokeSessionAction, saveEmailAction, saveNameAction, savePasswordAction, saveUsernameAction } from './actions';
 import { AccountVisibility, TileSourcePicker } from './SettingsClient';
 
 export const metadata = { title: 'Konto' };
@@ -58,6 +59,11 @@ export default async function SettingsPage() {
             {pendingEmail ? <span className="hint">Neue Adresse {pendingEmail} wartet auf Bestätigung (Link in der Mail an diese Adresse).</span> : null}
             <SubmitButton variant="secondary">Ändern</SubmitButton>
           </ActionForm>
+          {!u.email_verified_at && mailEnabled() ? (
+            <ActionForm action={resendVerifyAction}>
+              <SubmitButton variant="secondary">Bestätigungsmail erneut senden</SubmitButton>
+            </ActionForm>
+          ) : null}
         </div>
         <div className="card">
           <h2>Passwort</h2>

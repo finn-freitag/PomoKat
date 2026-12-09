@@ -4,7 +4,7 @@ import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 
 import type { FormState } from '@/components/forms';
-import { CHECK_MAIL_TEXT, loginWithLimits, MAX_IDENTIFIER, resetPasswordWithToken, sendResetMail, signup } from '@/lib/accounts';
+import { CHECK_MAIL_TEXT, loginWithLimits, MAX_IDENTIFIER, resendVerificationMail, resetPasswordWithToken, sendResetMail, signup, verifyEmailToken } from '@/lib/accounts';
 import { setSessionCookie } from '@/lib/auth/current';
 import { LIMITS, rateLimit } from '@/lib/auth/rateLimit';
 import { safeNext } from '@/lib/auth/redirect';
@@ -60,4 +60,27 @@ export async function resetAction(_: FormState, fd: FormData): Promise<FormState
   const r = await resetPasswordWithToken(s(fd, 'token'), s(fd, 'password'));
   if (!r.ok) return { error: r.error };
   return { ok: 'Dein Passwort wurde geändert. Du kannst dich jetzt anmelden.' };
+}
+
+/**
+ * Bestätigung erst per Klick (POST): Link-Scanner von Mailanbietern rufen Links
+ * in Mails automatisch per GET auf – das darf die Adresse nicht bestätigen.
+ */
+export async function verifyAction(_: FormState, fd: FormData): Promise<FormState> {
+  const ok = await verifyEmailToken(s(fd, 'token'));
+  if (!ok) return { error: 'Der Link ist ungültig oder abgelaufen. Du kannst dir unten eine neue Bestätigungsmail schicken lassen.' };
+  return { ok: 'Danke! Deine E-Mail-Adresse ist bestätigt. Du kannst dich jetzt anmelden.' };
+}
+
+const RESEND_TEXT = 'Falls es ein Konto mit noch unbestätigter Adresse gibt, haben wir eine neue Bestätigungsmail geschickt. Schau bitte auch im Spam-Ordner nach.';
+
+export async function resendVerificationAction(_: FormState, fd: FormData): Promise<FormState> {
+  if (!mailEnabled()) return { error: 'Auf dieser Instanz ist kein E-Mail-Versand eingerichtet. Bitte wende dich an die Betreiber.' };
+  const h = await headers();
+  const rl = rateLimit(`mail:${clientIp(h)}`, LIMITS.mailPerIp.limit, LIMITS.mailPerIp.windowMs);
+  if (!rl.ok) return { error: 'Zu viele Anfragen. Bitte später erneut versuchen.' };
+  const identifier = s(fd, 'identifier');
+  if (identifier.length > MAX_IDENTIFIER) return { ok: RESEND_TEXT };
+  await resendVerificationMail(identifier).catch((e) => console.warn('[PomoKat] Bestätigungsmail fehlgeschlagen', e));
+  return { ok: RESEND_TEXT };
 }

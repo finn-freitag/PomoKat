@@ -17,7 +17,9 @@ import { mailCtx, mailEnabled, sendMail } from './mail';
  * code: 'rate_limited' = zu viele Versuche (HTTP 429);
  * 'check_mail' = neutrale Erfolgsmeldung anzeigen (keine Auskunft, ob ein Konto existiert).
  */
-export type Result<T = void> = { ok: true; value: T } | { ok: false; error: string; field?: string; code?: 'rate_limited' | 'check_mail' };
+export type Result<T = void> = { ok: true; value: T } | { ok: false; error: string; field?: string; code?: 'rate_limited' | 'check_mail' | 'unverified' };
+
+export const UNVERIFIED_TEXT = 'Bitte bestätige zuerst deine E-Mail-Adresse (Link in der Willkommensmail).';
 
 const ok = <T>(value: T): Result<T> => ({ ok: true, value });
 const fail = (error: string, field?: string): Result<never> => ({ ok: false, error, field });
@@ -130,7 +132,7 @@ async function findLoginUser(id: string) {
 async function checkPasswordFor(u: UserRow, password: string): Promise<Result<UserRow>> {
   if (!(await verifyPassword(u.password_hash, password))) return fail('E-Mail/Benutzername oder Passwort ist falsch.');
   if (u.disabled_at) return fail('Dieses Konto ist gesperrt.');
-  if (env.requireEmailVerification && mailEnabled() && !u.email_verified_at) return fail('Bitte bestätige zuerst deine E-Mail-Adresse (Link in der Willkommensmail).');
+  if (env.requireEmailVerification && mailEnabled() && !u.email_verified_at) return { ok: false, error: UNVERIFIED_TEXT, code: 'unverified' };
   return ok(u);
 }
 
@@ -269,6 +271,22 @@ async function createEmailToken(userId: string, purpose: 'verify' | 'reset', hou
 export async function sendVerificationMail(u: Pick<UserRow, 'id' | 'email' | 'display_name' | 'username'>, changed = false) {
   const token = await createEmailToken(u.id, 'verify', 72, u.email);
   await sendMail(u.email, (changed ? changedEmailVerify : verifyEmail)(u, `${env.baseUrl}/verify/${token}`, mailCtx()));
+}
+
+/**
+ * Bestätigungsmail erneut senden. Antwortet nach außen immer gleich (keine
+ * Auskunft, ob ein Konto existiert); verschickt nur für bestehende, nicht
+ * gesperrte Konten mit noch unbestätigter Adresse. Ältere offene Links verfallen.
+ */
+export async function resendVerificationMail(identifier: string) {
+  const id = identifier.trim().toLowerCase();
+  if (!id || id.length > MAX_IDENTIFIER) return;
+  const [u] = await db.select().from(users).where(id.includes('@') ? eq(users.email, id) : eq(users.username, id)).limit(1);
+  if (!u || u.disabled_at || u.email_verified_at) return;
+  const rl = rateLimit(`mail:user:${u.id}`, LIMITS.mailPerUser.limit, LIMITS.mailPerUser.windowMs);
+  if (!rl.ok) return;
+  await db.delete(emailTokens).where(and(eq(emailTokens.user_id, u.id), eq(emailTokens.purpose, 'verify'), eq(emailTokens.email, u.email)));
+  await sendVerificationMail(u);
 }
 
 export async function sendResetMail(identifier: string) {
