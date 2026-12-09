@@ -18,7 +18,8 @@ Technik: Next.js 16 (App Router, TypeScript strict), PostgreSQL mit Drizzle ORM,
 - **Profilseite `/<username>`** aus Kacheln (Über mich, Kennzahlen, Karte, Ernte, Bäume, Sorten, Flächen, Selbstpflücken), jeweils ein/aus, sortierbar, öffentlich/privat. Komplett privates Profil möglich (404 für Fremde).
 - **Sichtbarkeit:** Standard privat. Vererbung Konto → Fläche → Baum mit Hauptschalter, Position exakt/ungefähr/gar nicht, Fotos, Ertragsdaten, Selbstpflücken. Pflegenotizen, Eigentümer-/Adressangaben und Anmeldedaten sind nie öffentlich.
 - **Freigaben:** Flächen (inkl. aller Bäume darauf) und einzelne Bäume per Username zum Lesen oder Bearbeiten.
-- **Administration:** Konten sperren, Admin-Rolle vergeben. Das erste Konto einer Instanz wird Administrator.
+- **Administration:** Konten sperren, Admin-Rolle vergeben, E-Mails (Markdown, mit Vorschau und Testmail) an alle oder ausgewählte Konten senden.
+- **E-Mails** als gestaltetes HTML mit Textfassung (Bestätigung, Passwort-Reset, Hinweis bei Passwortänderung, Admin-Nachrichten); das Logo ist eingebettet, es wird nichts nachgeladen. Das erste Konto einer Instanz wird Administrator.
 
 ## Selbst hosten
 

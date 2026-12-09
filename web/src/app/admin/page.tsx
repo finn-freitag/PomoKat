@@ -7,6 +7,7 @@ import { revokeAllSessions } from '@/lib/auth/sessions';
 import { db } from '@/lib/db';
 import { APP_VERSION, env } from '@/lib/env';
 import { fmtDateTime } from '@/lib/i18n';
+import { AdminMail } from './AdminMail';
 
 export const metadata = { title: 'Administration' };
 
@@ -58,6 +59,8 @@ export default async function AdminPage() {
       <p className="muted" style={{ margin: 0 }}>
         Passwort zurücksetzen ohne E-Mail: <span className="mono">docker compose exec web node scripts/admin.mjs reset-password &lt;username&gt;</span>
       </p>
+      <AdminMail smtp={!!env.smtp} users={users.map((u) => ({ id: u.id, display_name: u.display_name, username: u.username, email: u.email, disabled: !!u.disabled_at }))} />
+      <h2 style={{ margin: 0 }}>Konten ({users.length})</h2>
       <div className="table-wrap">
         <table className="table">
           <thead>
