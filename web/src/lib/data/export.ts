@@ -2,10 +2,10 @@ import 'server-only';
 
 import { sql } from 'drizzle-orm';
 
-import { buildCSV, buildGeoJSON, type ExportMeadow, type ExportTree } from '@pomokat/shared';
+import { buildCSV, buildGeoJSON, buildGPX, buildGraftCSV, buildKML, buildMeadowReportCSV, isValidIsoDate, type ExportMeadow, type ExportTree } from '@pomokat/shared';
 import { db } from '../db';
 import { treeVisibleSql } from './access';
-import { listMeadows, listTrees } from './queries';
+import { exportGrafts, getMeadow, listMeadows, listTrees, meadowReportLogs } from './queries';
 
 async function exportData(userId: string): Promise<{ trees: ExportTree[]; meadows: ExportMeadow[] }> {
   const [trees, meadows] = await Promise.all([listTrees(userId), listMeadows(userId)]);
@@ -24,6 +24,34 @@ export async function csvFor(userId: string) {
   return buildCSV((await exportData(userId)).trees);
 }
 
+export async function kmlFor(userId: string) {
+  const d = await exportData(userId);
+  return buildKML(d.trees, d.meadows);
+}
+
+export async function gpxFor(userId: string) {
+  return buildGPX((await exportData(userId)).trees);
+}
+
+export async function graftCsvFor(userId: string) {
+  return buildGraftCSV(await exportGrafts(userId));
+}
+
+/** Zeitraum aus Anfrageparametern (nur gültige ISO-Daten, sonst offen). */
+export function reportPeriod(params: URLSearchParams | Record<string, string | undefined>): { from: string | null; to: string | null } {
+  const get = (k: string) => (params instanceof URLSearchParams ? params.get(k) : params[k]) ?? '';
+  const ok = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) && isValidIsoDate(v) ? v : null);
+  return { from: ok(get('from')), to: ok(get('to')) };
+}
+
+/** Maßnahmennachweis einer sichtbaren Fläche (null, wenn sie nicht sichtbar ist). */
+export async function meadowReportFor(userId: string, meadowId: string, from: string | null, to: string | null) {
+  const m = await getMeadow(userId, meadowId);
+  if (!m) return null;
+  const logs = await meadowReportLogs(userId, meadowId, from, to);
+  return { meadow: m, logs, csv: buildMeadowReportCSV({ ...m, area_m2: m.area }, logs, from, to) };
+}
+
 /** Vollständige Datensicherung (eigene und freigegebene Daten); mit account=true zusätzlich alle Kontodaten (DSGVO-Auskunft). */
 export async function backupFor(userId: string, account: boolean) {
   const vis = treeVisibleSql(userId);
@@ -32,6 +60,9 @@ export async function backupFor(userId: string, account: boolean) {
     trees: await db.execute(sql`SELECT * FROM trees t WHERE ${vis}`),
     varieties: await db.execute(sql`SELECT * FROM varieties WHERE owner_id = ${userId}`),
     grafts: await db.execute(sql`SELECT g.* FROM grafts g JOIN trees t ON t.id = g.tree_id WHERE ${vis}`),
+    determinations: await db.execute(sql`SELECT d.* FROM determinations d JOIN trees t ON t.id = d.tree_id WHERE ${vis}`),
+    tasks: await db.execute(sql`SELECT k.* FROM tasks k LEFT JOIN trees t ON t.id = k.tree_id
+      WHERE (k.tree_id IS NOT NULL AND ${vis}) OR (k.meadow_id IS NOT NULL AND (k.owner_id = ${userId} OR k.meadow_id IN (SELECT scope_id FROM shares WHERE target_user_id = ${userId} AND scope = 'meadow')))`),
     logs: await db.execute(sql`SELECT l.* FROM logs l JOIN trees t ON t.id = l.tree_id WHERE ${vis}`),
     photos: await db.execute(sql`SELECT p.id, p.tree_id, p.graft_id, p.log_id, p.kind, p.taken_at, p.caption, p.created_by, p.user_name, p.created_at, p.updated_at, p.deleted_at FROM photos p JOIN trees t ON t.id = p.tree_id WHERE ${vis}`),
   };
@@ -48,7 +79,9 @@ export async function backupFor(userId: string, account: boolean) {
 }
 
 /** HTTP-Antwort für die Export-Endpunkte (Cookie- oder Token-Anmeldung). */
-export async function exportResponse(kind: 'geojson' | 'csv' | 'backup', req: Request): Promise<Response> {
+export type ExportKind = 'geojson' | 'csv' | 'grafts' | 'kml' | 'gpx' | 'backup';
+
+export async function exportResponse(kind: ExportKind, req: Request): Promise<Response> {
   const { authFromRequest } = await import('../auth/current');
   const { exportStamp } = await import('@pomokat/shared');
   const auth = await authFromRequest(req);
@@ -62,6 +95,21 @@ export async function exportResponse(kind: 'geojson' | 'csv' | 'backup', req: Re
   if (kind === 'csv') {
     return new Response(await csvFor(uid), {
       headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="pomokat-baeume-${exportStamp()}.csv"` },
+    });
+  }
+  if (kind === 'grafts') {
+    return new Response(await graftCsvFor(uid), {
+      headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="pomokat-sorten-${exportStamp()}.csv"` },
+    });
+  }
+  if (kind === 'kml') {
+    return new Response(await kmlFor(uid), {
+      headers: { 'Content-Type': 'application/vnd.google-earth.kml+xml; charset=utf-8', 'Content-Disposition': `attachment; filename="pomokat-${exportStamp()}.kml"` },
+    });
+  }
+  if (kind === 'gpx') {
+    return new Response(await gpxFor(uid), {
+      headers: { 'Content-Type': 'application/gpx+xml; charset=utf-8', 'Content-Disposition': `attachment; filename="pomokat-${exportStamp()}.gpx"` },
     });
   }
   const account = new URL(req.url).searchParams.get('account') === '1';

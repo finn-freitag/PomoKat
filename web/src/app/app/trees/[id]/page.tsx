@@ -1,14 +1,38 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
-import { formatDate, isUuid, logTypeDef, photoKindLabel, relativeFromNow, STATUS, stemFormLabel, yieldByYear } from '@pomokat/shared';
-import { KV, PickBadge, SharedBadge, StatusBadge, YieldChart } from '@/components/domain';
+import {
+  careStateLabel,
+  crownFormLabel,
+  damageEntries,
+  DAMAGE_GRADES,
+  formatDate,
+  formatMeasure,
+  formatPlantingYear,
+  habitatList,
+  isUuid,
+  logTypeDef,
+  MEASURE_FIELDS,
+  MEASURE_LIMITS,
+  photoKindLabel,
+  pollinationHint,
+  pollinationWarnings,
+  relativeFromNow,
+  speciesLabel,
+  statusDef,
+  stemFormLabel,
+  treeStatusDef,
+  vitalityLabel,
+  yieldByYear,
+} from '@pomokat/shared';
+import { KV, PickBadge, SharedBadge, SpeciesBadge, StatusBadge, TreeStatusBadge, YieldChart } from '@/components/domain';
 import { Icon } from '@/components/Icon';
 import { Map } from '@/components/map/Map';
 import { PhotoUpload } from '@/components/PhotoUpload';
 import { requireUser } from '@/lib/auth/current';
 import { canEdit } from '@/lib/data/access';
-import { getTree, getUserSettings, listGrafts, listLogs, listPhotos } from '@/lib/data/queries';
+import { getTree, getUserSettings, listGrafts, listLogs, listPhotos, listTasks, pollinationTrees } from '@/lib/data/queries';
+import { TaskPanel } from '@/components/TaskPanel';
 import { LogHistory, QuickLog, YieldEntry } from './TreeClient';
 
 export default async function TreePage(props: PageProps<'/app/trees/[id]'>) {
@@ -17,8 +41,16 @@ export default async function TreePage(props: PageProps<'/app/trees/[id]'>) {
   if (!isUuid(id)) notFound();
   const t = await getTree(user.id, id);
   if (!t) notFound();
-  const [grafts, logs, photos, settings] = await Promise.all([listGrafts(id), listLogs(id), listPhotos(id), getUserSettings(user.id)]);
+  const [grafts, logs, photos, settings, tasks, polTrees] = await Promise.all([
+    listGrafts(id),
+    listLogs(id),
+    listPhotos(id),
+    getUserSettings(user.id),
+    listTasks(user.id, { treeId: id }),
+    pollinationTrees(user.id),
+  ]);
   const editable = canEdit(t.role);
+  const pollination = pollinationWarnings(polTrees).find((w) => w.tree_id === id);
   const yields = yieldByYear(logs);
   const thisYear = new Date().getFullYear();
   return (
@@ -29,13 +61,21 @@ export default async function TreePage(props: PageProps<'/app/trees/[id]'>) {
         </div>
         <div className="page-head">
           <div className="row">
+            {t.cover_photo_id ? (
+              <Link href={`/app/trees/${id}/photos`} title="Profilbild (im Foto-Zeitstrahl änderbar)">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={`/api/v1/photos/${t.cover_photo_id}/file`} alt="" className="cover" style={{ width: 72, height: 72, borderRadius: 16 }} />
+              </Link>
+            ) : null}
             <span className={`tree-num ${t.worst_status ?? ''}`} style={{ minWidth: 56, height: 56, fontSize: 20 }}>
               {t.label ?? '?'}
             </span>
             <div>
               <h1 style={{ margin: 0 }}>{t.varieties || 'Sorte noch nicht erfasst'}</h1>
               <div className="row" style={{ gap: 8, marginTop: 4 }}>
+                <SpeciesBadge species={t.species} />
                 <StatusBadge status={t.worst_status} />
+                <TreeStatusBadge status={t.tree_status} date={t.status_date} />
                 {t.pick_allowed ? <PickBadge /> : null}
                 {t.role !== 'owner' ? <SharedBadge owner={t.owner_name} role={t.role} /> : null}
                 <Link href={`/b/${t.short_id}`} className="badge share mono" title="Öffentliche Infoseite (QR)">
@@ -58,6 +98,12 @@ export default async function TreePage(props: PageProps<'/app/trees/[id]'>) {
           ) : null}
         </div>
       </div>
+
+      {pollination ? (
+        <div className="alert warn" role="note">
+          <b>Befruchter-Hinweis:</b> {pollinationHint(pollination)}
+        </div>
+      ) : null}
 
       {editable ? (
         <section className="stack">
@@ -82,14 +128,14 @@ export default async function TreePage(props: PageProps<'/app/trees/[id]'>) {
               {grafts.map((g) => (
                 <li key={g.id}>
                   <Link className="list-item" href={`/app/trees/${id}/variety/${g.id}`}>
-                    <Icon name={STATUS[g.status].icon} color={STATUS[g.status].color} />
+                    <Icon name={statusDef(g.status).icon} color={statusDef(g.status).color} />
                     <span style={{ flex: 1 }}>
                       <span className="bold" style={{ display: 'block' }}>
                         {g.variety_name ?? g.working_name ?? 'Unbestimmte Sorte'}
                         {g.is_main ? ' · Hauptsorte' : ''}
                       </span>
                       <span className="muted small">
-                        {STATUS[g.status].label}
+                        {statusDef(g.status).label}
                         {g.determined_by ? ` · ${g.determined_by}` : ''}
                         {g.crown_section ? ` · ${g.crown_section}` : ''}
                         {g.graft_year ? ` · veredelt ${g.graft_year}` : ''}
@@ -109,6 +155,13 @@ export default async function TreePage(props: PageProps<'/app/trees/[id]'>) {
           <YieldChart data={yields} currentYear={thisYear} />
         </section>
       </div>
+
+      <TaskPanel
+        tasks={tasks.map((k) => ({ ...k, editable: canEdit(k.role) }))}
+        treeId={id}
+        canAdd={editable}
+        emptyText="Keine geplanten Maßnahmen für diesen Baum."
+      />
 
       <section className="card stack">
         <div className="row-between">
@@ -133,14 +186,17 @@ export default async function TreePage(props: PageProps<'/app/trees/[id]'>) {
         ) : (
           <p className="muted">Noch keine Fotos.</p>
         )}
+        {editable && photos.length && !t.cover_photo_id ? <span className="hint">Tipp: Im Zeitstrahl ein Foto antippen und „Als Profilbild verwenden“ wählen – es erscheint dann oben auf der Infoseite hinter dem QR-Code.</span> : null}
       </section>
 
       <div className="grid-2">
         <section className="card">
           <h2>Profil</h2>
           <dl style={{ margin: 0 }}>
-            <KV k="Pflanzjahr" v={t.planting_year ?? '–'} />
+            <KV k="Obstart" v={speciesLabel(t.species)} />
+            <KV k="Pflanzjahr" v={formatPlantingYear(t.planting_year, t.planting_year_estimated)} />
             <KV k="Stammform" v={stemFormLabel(t.stem_form)} />
+            {t.crown_form ? <KV k="Kronenform" v={crownFormLabel(t.crown_form)} /> : null}
             <KV k="Unterlage" v={t.rootstock ?? '–'} />
             <KV k="Patenschaft" v={t.sponsorship ?? '–'} />
             <KV k="Letzter Schnitt" v={t.last_cut ? `${formatDate(t.last_cut)} (${relativeFromNow(t.last_cut)})` : 'nie'} />
@@ -162,6 +218,60 @@ export default async function TreePage(props: PageProps<'/app/trees/[id]'>) {
           ) : null}
         </section>
       </div>
+
+      <section className="card stack">
+        <div className="row-between">
+          <h2 style={{ margin: 0 }}>Zustand & Kataster</h2>
+          {editable ? (
+            <Link className="btn ghost compact" href={`/app/trees/${id}/edit`}>
+              <Icon name="pencil" size={20} /> Bearbeiten
+            </Link>
+          ) : null}
+        </div>
+        <div className="grid-2">
+          <dl style={{ margin: 0 }}>
+            <KV k="Status" v={`${treeStatusDef(t.tree_status).label}${t.status_date ? ` seit ${formatDate(t.status_date)}` : ''}`} />
+            <KV k="Vitalität" v={t.vitality != null ? `${t.vitality} · ${vitalityLabel(t.vitality)}` : '–'} />
+            <KV k="Pflegezustand" v={careStateLabel(t.care_state)} />
+          </dl>
+          <dl style={{ margin: 0 }}>
+            {MEASURE_FIELDS.map((f) => (
+              <KV key={f} k={MEASURE_LIMITS[f].label} v={formatMeasure(f, t[f])} />
+            ))}
+            {t.measured_at ? <KV k="Gemessen am" v={formatDate(t.measured_at)} /> : null}
+          </dl>
+        </div>
+        <div className="stack" style={{ gap: 8 }}>
+          <span className="bold">Schäden & Krankheiten</span>
+          {damageEntries(t.damages).length ? (
+            <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+              {damageEntries(t.damages).map(({ def, grade }) => (
+                <span key={def.value} className="badge damage" title={def.notice}>
+                  {def.label}: {def.gradeLabel ? `${def.gradeLabel} ` : ''}
+                  {DAMAGE_GRADES.find((g) => g.value === grade)?.label ?? grade}
+                </span>
+              ))}
+            </div>
+          ) : (
+            <span className="muted">keine erfasst</span>
+          )}
+          {t.damages?.feuerbrand ? <div className="alert warn">{damageEntries(t.damages).find((d) => d.def.value === 'feuerbrand')?.def.notice}</div> : null}
+        </div>
+        <div className="stack" style={{ gap: 8 }}>
+          <span className="bold">Habitatmerkmale</span>
+          {habitatList(t.habitat).length ? (
+            <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+              {habitatList(t.habitat).map((h) => (
+                <span key={h.value} className="badge habitat">
+                  {h.label}
+                </span>
+              ))}
+            </div>
+          ) : (
+            <span className="muted">keine erfasst</span>
+          )}
+        </div>
+      </section>
 
       <section className="stack">
         <h2>Verlauf</h2>

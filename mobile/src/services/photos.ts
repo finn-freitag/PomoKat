@@ -1,4 +1,5 @@
 import { Directory, File, Paths } from 'expo-file-system';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { Alert, Platform } from 'react-native';
 
@@ -18,12 +19,36 @@ function photoDir() {
   return d;
 }
 
+/**
+ * Bild neu als JPEG kodieren: Die Kamera-/Galerie-Datei enthält EXIF-Daten
+ * (u. a. GPS-Koordinaten, Gerät, Aufnahmezeit), die image-picker beim
+ * Komprimieren mitkopiert. Die neu gerenderte Datei enthält keine Metadaten
+ * (der Server entfernt sie zusätzlich). Schlägt das fehl, bleibt das Original.
+ */
+async function stripMetadata(uri: string): Promise<string> {
+  if (Platform.OS === 'web') return uri;
+  try {
+    const img = await ImageManipulator.manipulate(uri).renderAsync();
+    const out = await img.saveAsync({ compress: 0.8, format: SaveFormat.JPEG });
+    return out.uri;
+  } catch (e) {
+    console.warn('[PomoKat] Foto konnte nicht neu kodiert werden', e);
+    return uri;
+  }
+}
+
 async function persist(uri: string): Promise<string> {
   if (Platform.OS === 'web') return uri;
-  const src = new File(uri);
+  const clean = await stripMetadata(uri);
+  const src = new File(clean);
   const ext = (src.extension || '.jpg').toLowerCase();
   const dest = new File(photoDir(), `${uuid()}${ext}`);
   src.copy(dest);
+  if (clean !== uri) {
+    try {
+      src.delete();
+    } catch {}
+  }
   return dest.uri;
 }
 

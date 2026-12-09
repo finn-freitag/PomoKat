@@ -23,6 +23,25 @@ function textOrFile(name: string): string {
   return (process.env[name] ?? '').replace(/\\n/g, '\n');
 }
 
+/**
+ * Anzahl eigener Reverse-Proxys vor der App. Die Client-IP ist dann der
+ * n-te Eintrag von rechts in X-Forwarded-For (die Einträge links davon
+ * kann der Client selbst setzen). 0 = keinem Header vertrauen.
+ * Standard 1 (ein Proxy wie Caddy/nginx/Traefik); TRUST_PROXY=false entspricht 0.
+ */
+function proxyHops(): number {
+  const raw = process.env.TRUST_PROXY_HOPS;
+  if (raw != null && raw !== '') {
+    const n = Number(raw);
+    if (Number.isInteger(n) && n >= 0 && n <= 10) return n;
+    console.warn(`[PomoKat] TRUST_PROXY_HOPS=${raw} ist ungültig – verwende 1.`);
+    return 1;
+  }
+  return bool(process.env.TRUST_PROXY, true) ? 1 : 0;
+}
+
+const adminEmail = (process.env.ADMIN_EMAIL ?? '').trim().toLowerCase();
+
 const baseUrl = (process.env.BASE_URL ?? 'http://localhost:3000').replace(/\/+$/, '');
 
 export const env = {
@@ -33,7 +52,9 @@ export const env = {
   secret: process.env.SECRET ?? '',
   allowSignup: bool(process.env.ALLOW_SIGNUP, true),
   requireEmailVerification: bool(process.env.REQUIRE_EMAIL_VERIFICATION, false),
-  trustProxy: bool(process.env.TRUST_PROXY, true),
+  trustProxyHops: proxyHops(),
+  /** Diese E-Mail-Adresse wird bei der Registrierung (bzw. nach Bestätigung) Administrator. */
+  adminEmail,
   uploadDir: process.env.UPLOAD_DIR ?? '/data/uploads',
   maxUploadMb: Number(process.env.MAX_UPLOAD_MB ?? 15),
   s3: process.env.S3_BUCKET

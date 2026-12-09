@@ -2,7 +2,9 @@ import Link from 'next/link';
 
 import { resolveVisibility, TILE_SOURCES } from '@pomokat/shared';
 import { ActionForm, SubmitButton } from '@/components/forms';
+import { EXPORT_FORMATS } from '@/components/ExportLinks';
 import { Icon } from '@/components/Icon';
+import { getUserById } from '@/lib/accounts';
 import { requireAuth } from '@/lib/auth/current';
 import { PASSWORD_MIN } from '@/lib/auth/password';
 import { listSessions } from '@/lib/auth/sessions';
@@ -17,7 +19,8 @@ export const metadata = { title: 'Konto' };
 export default async function SettingsPage() {
   const auth = await requireAuth();
   const u = auth.user;
-  const [settings, sessions] = await Promise.all([getUserSettings(u.id), listSessions(u.id)]);
+  const [settings, sessions, full] = await Promise.all([getUserSettings(u.id), listSessions(u.id), getUserById(u.id)]);
+  const pendingEmail = full?.pending_email ?? null;
   return (
     <div className="container page stack-lg" style={{ maxWidth: 860 }}>
       <h1>Konto & Einstellungen</h1>
@@ -25,7 +28,7 @@ export default async function SettingsPage() {
       <section className="card stack">
         <h2 style={{ margin: 0 }}>App verbinden</h2>
         <p style={{ margin: 0 }}>
-          In der PomoKat-App unter <b>Mehr → PomoKat-Cloud</b> diese Server-Adresse eintragen und mit deinem Username oder deiner E-Mail anmelden:
+          In der PomoKat-App unter <b>Mehr → PomoKat-Cloud</b> diese Server-Adresse eintragen und mit deinem Benutzernamen oder deiner E-Mail anmelden:
         </p>
         <pre className="code">{env.baseUrl}</pre>
       </section>
@@ -39,9 +42,9 @@ export default async function SettingsPage() {
           </ActionForm>
         </div>
         <div className="card">
-          <h2>Username</h2>
+          <h2>Benutzername</h2>
           <ActionForm action={saveUsernameAction}>
-            <input className="input" name="username" defaultValue={u.username} aria-label="Username" required />
+            <input className="input" name="username" defaultValue={u.username} aria-label="Benutzername" required />
             <span className="hint">Profil: {env.baseUrl.replace(/^https?:\/\//, '')}/{u.username}</span>
             <SubmitButton variant="secondary">Ändern</SubmitButton>
           </ActionForm>
@@ -52,6 +55,7 @@ export default async function SettingsPage() {
             <input className="input" name="email" type="email" defaultValue={u.email} aria-label="E-Mail-Adresse" required />
             <input className="input" name="password" type="password" placeholder="Aktuelles Passwort" aria-label="Aktuelles Passwort" required autoComplete="current-password" />
             {u.email_verified_at ? <span className="hint">bestätigt</span> : <span className="hint">noch nicht bestätigt</span>}
+            {pendingEmail ? <span className="hint">Neue Adresse {pendingEmail} wartet auf Bestätigung (Link in der Mail an diese Adresse).</span> : null}
             <SubmitButton variant="secondary">Ändern</SubmitButton>
           </ActionForm>
         </div>
@@ -116,20 +120,22 @@ export default async function SettingsPage() {
           <a className="btn secondary" href="/api/v1/export/backup?account=1">
             <Icon name="database-export-outline" /> Vollständiger Datenexport (DSGVO)
           </a>
-          <a className="btn secondary" href="/api/v1/export/geojson">
-            GeoJSON
-          </a>
-          <a className="btn secondary" href="/api/v1/export/csv">
-            CSV
-          </a>
+          {EXPORT_FORMATS.map((f) => (
+            <a key={f.href} className="btn secondary" href={f.href} title={f.hint}>
+              {f.label}
+            </a>
+          ))}
         </div>
+        <p className="hint" style={{ margin: 0 }}>
+          Die Exporte enthalten deine eigenen und die für dich freigegebenen Bäume mit genauer Position. Status und Auswahlwerte stehen als lesbare Namen in der Datei. Den Maßnahmennachweis je Fläche (Förderung) gibt es auf der Seite der Fläche.
+        </p>
       </section>
 
       <section className="card stack" style={{ borderColor: 'var(--accent)' }}>
         <h2 style={{ margin: 0 }}>Konto löschen</h2>
         <p style={{ margin: 0 }}>Löscht dein Konto mit allen Flächen, Bäumen, Einträgen, Fotos und Freigaben endgültig. Freigaben anderer an dich enden. Das kann nicht rückgängig gemacht werden.</p>
         <ActionForm action={deleteAccountAction}>
-          <input className="input" name="confirm" placeholder={`Zur Bestätigung „${u.username}“ eingeben`} aria-label="Username zur Bestätigung" required />
+          <input className="input" name="confirm" placeholder={`Zur Bestätigung „${u.username}“ eingeben`} aria-label="Benutzername zur Bestätigung" required />
           <input className="input" name="password" type="password" placeholder="Passwort" aria-label="Passwort" required autoComplete="current-password" />
           <SubmitButton variant="danger" icon="delete-outline">
             Konto endgültig löschen

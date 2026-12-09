@@ -3,7 +3,7 @@ import path from 'node:path';
 import { sql } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
 
-import { VARIETY_SEED } from '@pomokat/shared';
+import { seedVarietyColumns, VARIETY_SEED } from '@pomokat/shared';
 import { db } from './index';
 import { varieties } from './schema';
 
@@ -17,34 +17,22 @@ export async function runMigrations() {
   await seedBuiltinVarieties();
 }
 
+/**
+ * Gleicht die mitgelieferten Sorten mit VARIETY_SEED ab: neue einfügen,
+ * vorhandene mitgelieferte Einträge (owner_id IS NULL) aktualisieren. Eigene
+ * Sorten bleiben unberührt, IDs werden nie geändert. Die App macht dasselbe
+ * lokal bei jedem Start (mobile/src/db/db.ts, syncBuiltinVarieties).
+ */
 export async function seedBuiltinVarieties() {
   const ts = '2025-01-01T00:00:00.000Z';
   for (const v of VARIETY_SEED) {
+    const cols = seedVarietyColumns(v);
     await db
       .insert(varieties)
-      .values({
-        id: v.id,
-        owner_id: null,
-        name: v.name,
-        synonyms: v.synonyms ?? null,
-        ripening_month: v.ripening,
-        eating_ripeness: v.eating,
-        taste: v.taste,
-        usage: v.usage,
-        is_custom: 0,
-        created_at: ts,
-        updated_at: ts,
-      })
+      .values({ id: v.id, owner_id: null, ...cols, is_custom: 0, created_at: ts, updated_at: ts })
       .onConflictDoUpdate({
         target: varieties.id,
-        set: {
-          name: v.name,
-          synonyms: v.synonyms ?? null,
-          ripening_month: v.ripening,
-          eating_ripeness: v.eating,
-          taste: v.taste,
-          usage: v.usage,
-        },
+        set: cols,
         setWhere: sql`${varieties.owner_id} IS NULL`,
       });
   }

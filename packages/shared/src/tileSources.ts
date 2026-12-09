@@ -61,10 +61,28 @@ export const TILE_SOURCES: TileSource[] = [
   },
 ];
 
+/** Eigene XYZ-Vorlage: https:// und Platzhalter {z}, {x}, {y} (gleiche Regel in App und Web). */
+export function isValidTileTemplate(url: string): boolean {
+  const u = url.trim();
+  if (u.length > 500 || /\s/.test(u)) return false;
+  return /^https:\/\/.+\{z\}.+\{x\}.+\{y\}/.test(u) || /^https:\/\/.+\{z\}.+\{y\}.+\{x\}/.test(u);
+}
+
+/** Stabiler Kurz-Hash (FNV-1a, 32 Bit) – z. B. für Cache-Verzeichnisse je URL. */
+export function fnv1a(s: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
 export function resolveTileSource(id: string, customUrl: string): TileSource {
   if (id === 'custom' && customUrl.trim()) {
     return {
-      id: 'custom',
+      // eigene ID je URL, damit der Kachel-Cache verschiedene Vorlagen trennt
+      id: `custom-${fnv1a(customUrl.trim())}`,
       name: 'Eigene Quelle',
       description: customUrl,
       kind: 'xyz',

@@ -1,11 +1,12 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
-import { isUuid, photoKindLabel } from '@pomokat/shared';
+import { DETERMINATION_PHOTO_KINDS, isUuid, photoKindLabel } from '@pomokat/shared';
 import { PhotoUpload } from '@/components/PhotoUpload';
 import { requireUser } from '@/lib/auth/current';
 import { canEdit } from '@/lib/data/access';
-import { getTree, listGrafts, listPhotos, listVarieties } from '@/lib/data/queries';
+import { getTree, listDeterminations, listGrafts, listPhotos, listVarieties } from '@/lib/data/queries';
+import { DeterminationHistory } from './DeterminationHistory';
 import { GraftForm } from './GraftForm';
 
 export const metadata = { title: 'Sorte am Baum' };
@@ -20,7 +21,7 @@ export default async function Page(props: PageProps<'/app/trees/[id]/variety/[gi
   const graft = gid === 'new' ? null : ((await listGrafts(id)).find((g) => g.id === gid) ?? null);
   if (gid !== 'new' && !graft) notFound();
   if (!editable && !graft) notFound();
-  const [varieties, photos] = await Promise.all([listVarieties(user.id), graft ? listPhotos(id, graft.id) : Promise.resolve([])]);
+  const [varieties, photos, dets] = await Promise.all([listVarieties(user.id), graft ? listPhotos(id, graft.id) : Promise.resolve([]), graft ? listDeterminations({ graftId: graft.id }) : Promise.resolve([])]);
   return (
     <div className="narrow page stack-lg" style={{ maxWidth: 760 }}>
       <div>
@@ -31,9 +32,10 @@ export default async function Page(props: PageProps<'/app/trees/[id]/variety/[gi
       </div>
       <GraftForm
         treeId={id}
+        treeSpecies={t.species}
         editable={editable}
         userName={user.display_name}
-        varieties={varieties.map((v) => ({ id: v.id, name: v.name, synonyms: v.synonyms, ripening_month: v.ripening_month, is_custom: v.is_custom }))}
+        varieties={varieties.map((v) => ({ id: v.id, name: v.name, synonyms: v.synonyms, ripening_month: v.ripening_month, is_custom: v.is_custom, species: v.species, notes: v.notes }))}
         graft={
           graft
             ? {
@@ -52,12 +54,22 @@ export default async function Page(props: PageProps<'/app/trees/[id]/variety/[gi
         }
       />
       {graft ? (
+        <DeterminationHistory
+          graftId={graft.id}
+          entries={dets}
+          editable={editable}
+          userName={user.display_name}
+          currentVarietyId={graft.variety_id}
+          varieties={varieties.map((v) => ({ id: v.id, name: v.name, synonyms: v.synonyms }))}
+        />
+      ) : null}
+      {graft ? (
         <section className="card stack">
           <h2 style={{ margin: 0 }}>Bestimmungsfotos</h2>
           {editable ? (
             <div className="row">
-              {(['frucht', 'kelch', 'stiel'] as const).map((k) => (
-                <PhotoUpload key={k} treeId={id} graftId={graft.id} kind={k} label={photoKindLabel(k)} compact />
+              {DETERMINATION_PHOTO_KINDS.map((k) => (
+                <PhotoUpload key={k.value} treeId={id} graftId={graft.id} kind={k.value} label={k.label} compact />
               ))}
             </div>
           ) : null}
@@ -72,7 +84,7 @@ export default async function Page(props: PageProps<'/app/trees/[id]/variety/[gi
               ))}
             </div>
           ) : (
-            <p className="muted">Fotos von Frucht, Kelch und Stiel helfen bei der Bestimmung.</p>
+            <p className="muted">Fotos der ganzen Frucht, Längs- und Querschnitt, Kelch und Stiel (dazu Blüte, Blatt, Habitus) helfen bei der Bestimmung. Der Längsschnitt ist das wichtigste Bestimmungsfoto.</p>
           )}
         </section>
       ) : null}

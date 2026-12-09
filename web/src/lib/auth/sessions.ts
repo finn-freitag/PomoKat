@@ -9,8 +9,13 @@ import { randomToken, sha256 } from './crypto';
 export const WEB_SESSION_DAYS = 30;
 export const ACCESS_TOKEN_SECONDS = 60 * 60;
 export const REFRESH_TOKEN_DAYS = 90;
+/** Absolute Höchstdauer jeder Sitzung (auch bei ständiger Nutzung), danach neu anmelden. */
+export const SESSION_MAX_DAYS = 180;
+/** Erneute Verwendung des vorherigen Refresh-Tokens innerhalb dieser Zeit gilt als Doppel-Anfrage, nicht als Diebstahl. */
+const REUSE_GRACE_MS = 60_000;
 
 const DAY = 86400_000;
+const maxAgeCutoff = (now: Date) => new Date(now.getTime() - SESSION_MAX_DAYS * DAY);
 
 export type SessionUser = Pick<UserRow, 'id' | 'email' | 'username' | 'display_name' | 'role' | 'email_verified_at' | 'tile_source' | 'custom_tile_url'>;
 
@@ -72,46 +77,74 @@ export async function authenticateToken(token: string, kind: 'web' | 'app'): Pro
   if (!token || token.length > 200) return null;
   const now = new Date();
   const rows = await db
-    .select({ s: { id: sessions.id, expires_at: sessions.expires_at, last_used_at: sessions.last_used_at }, u: userCols })
+    .select({ s: { id: sessions.id, expires_at: sessions.expires_at, last_used_at: sessions.last_used_at, created_at: sessions.created_at }, u: userCols })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.user_id))
-    .where(and(eq(sessions.token_hash, sha256(token)), eq(sessions.kind, kind), gt(sessions.expires_at, now), isNull(users.disabled_at)))
+    .where(
+      and(eq(sessions.token_hash, sha256(token)), eq(sessions.kind, kind), gt(sessions.expires_at, now), gt(sessions.created_at, maxAgeCutoff(now)), isNull(users.disabled_at)),
+    )
     .limit(1);
   const r = rows[0];
   if (!r) return null;
   // Höchstens alle 5 Minuten schreiben
   if (now.getTime() - r.s.last_used_at.getTime() > 5 * 60_000) {
     const patch: { last_used_at: Date; expires_at?: Date } = { last_used_at: now };
-    if (kind === 'web') patch.expires_at = new Date(now.getTime() + WEB_SESSION_DAYS * DAY);
+    if (kind === 'web') {
+      // Gleitend verlängern, aber nie über die absolute Höchstdauer hinaus
+      const cap = r.s.created_at.getTime() + SESSION_MAX_DAYS * DAY;
+      patch.expires_at = new Date(Math.min(now.getTime() + WEB_SESSION_DAYS * DAY, cap));
+    }
     await db.update(sessions).set(patch).where(eq(sessions.id, r.s.id));
   }
   return { user: r.u, sessionId: r.s.id, kind };
 }
 
-/** Refresh-Token einlösen: neues Access- und Refresh-Token (Rotation). */
+/**
+ * Refresh-Token einlösen: neues Access- und Refresh-Token (Rotation).
+ * Wird ein bereits eingelöstes (vorheriges) Refresh-Token erneut vorgelegt,
+ * hat es vermutlich jemand kopiert – die Sitzung wird dann beendet
+ * (Reuse Detection; App und Angreifer müssen sich neu anmelden).
+ */
 export async function refreshAppSession(refreshToken: string, ip?: string | null) {
   if (!refreshToken || refreshToken.length > 200) return null;
   const now = new Date();
+  const hash = sha256(refreshToken);
   const [row] = await db
-    .select({ id: sessions.id, user_id: sessions.user_id })
+    .select({ id: sessions.id, user_id: sessions.user_id, created_at: sessions.created_at })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.user_id))
-    .where(and(eq(sessions.refresh_hash, sha256(refreshToken)), eq(sessions.kind, 'app'), gt(sessions.refresh_expires_at, now), isNull(users.disabled_at)))
+    .where(and(eq(sessions.refresh_hash, hash), eq(sessions.kind, 'app'), gt(sessions.refresh_expires_at, now), gt(sessions.created_at, maxAgeCutoff(now)), isNull(users.disabled_at)))
     .limit(1);
-  if (!row) return null;
+  if (!row) {
+    const [reused] = await db
+      .select({ id: sessions.id, last_used_at: sessions.last_used_at })
+      .from(sessions)
+      .where(and(eq(sessions.prev_refresh_hash, hash), eq(sessions.kind, 'app')))
+      .limit(1);
+    if (reused && now.getTime() - reused.last_used_at.getTime() > REUSE_GRACE_MS) {
+      console.warn('[PomoKat] Wiederverwendetes Refresh-Token – Sitzung beendet', reused.id);
+      await db.delete(sessions).where(eq(sessions.id, reused.id));
+    }
+    return null;
+  }
   const access = randomToken();
   const refresh = randomToken();
-  await db
+  const cap = row.created_at.getTime() + SESSION_MAX_DAYS * DAY;
+  const [updated] = await db
     .update(sessions)
     .set({
       token_hash: sha256(access),
       refresh_hash: sha256(refresh),
-      expires_at: new Date(now.getTime() + ACCESS_TOKEN_SECONDS * 1000),
-      refresh_expires_at: new Date(now.getTime() + REFRESH_TOKEN_DAYS * DAY),
+      prev_refresh_hash: hash,
+      expires_at: new Date(Math.min(now.getTime() + ACCESS_TOKEN_SECONDS * 1000, cap)),
+      refresh_expires_at: new Date(Math.min(now.getTime() + REFRESH_TOKEN_DAYS * DAY, cap)),
       last_used_at: now,
       ...(ip ? { ip } : {}),
     })
-    .where(eq(sessions.id, row.id));
+    // Nur wenn das Token noch aktuell ist (gleichzeitige Einlösung: nur eine gewinnt)
+    .where(and(eq(sessions.id, row.id), eq(sessions.refresh_hash, hash)))
+    .returning({ id: sessions.id });
+  if (!updated) return null;
   return { access_token: access, refresh_token: refresh, expires_in: ACCESS_TOKEN_SECONDS, userId: row.user_id };
 }
 

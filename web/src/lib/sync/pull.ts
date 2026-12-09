@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 
 import { sql, type SQL } from 'drizzle-orm';
 
-import { BUILTIN_VARIETY_PREFIX, SYNC_TABLES, type AccessRole, type PulledRow, type PullResponse, type SyncTable } from '@pomokat/shared';
+import { BUILTIN_VARIETY_PREFIX, downgradePulledRow, SYNC_DATA_VERSION, syncTablesFor, type AccessRole, type PulledRow, type PullResponse, type SyncTable } from '@pomokat/shared';
 import { db } from '../db';
 
 /**
@@ -78,6 +78,8 @@ function visibleWhere(table: SyncTable, userId: string, a: Access): SQL {
       return sql`(${mine} ${or([...a.varieties], 'id')})`;
     case 'trees':
       return sql`(${mine} ${or([...a.trees.keys()], 'id')})`;
+    case 'tasks':
+      return sql`(${mine} ${or([...a.trees.keys()], 'tree_id')} ${or([...a.meadows.keys()], 'meadow_id')})`;
     default:
       return sql`(${mine} ${or([...a.trees.keys()], 'tree_id')})`;
   }
@@ -101,14 +103,19 @@ function toPulled(table: SyncTable, r: Record<string, unknown>, userId: string, 
   return row as PulledRow;
 }
 
-export async function pull(userId: string, cursor: number, clientHash: string | null, limit = 1000): Promise<PullResponse> {
+/**
+ * @param dataVersion Datenstand des Clients (fehlt bei App ≤ 1.1.0 = 1): Für
+ *   ältere Clients werden unbekannte Werte nur in der Antwort abgebildet.
+ */
+export async function pull(userId: string, cursor: number, clientHash: string | null, limit = 1000, dataVersion: number = SYNC_DATA_VERSION): Promise<PullResponse> {
   const access = await computeAccess(userId);
   if (cursor > 0 && clientHash !== access.hash) {
     return { reset: true, changes: [], cursor: 0, more: true, access_hash: access.hash, users: {} };
   }
   const all: { table: SyncTable; row: Record<string, unknown> }[] = [];
   let more = false;
-  for (const table of SYNC_TABLES) {
+  // Ältere Clients bekommen Tabellen, die sie nicht kennen, gar nicht erst
+  for (const table of syncTablesFor(dataVersion)) {
     const rows = await db.execute<Record<string, unknown>>(
       sql`SELECT * FROM ${sql.identifier(table)} WHERE server_seq > ${cursor} AND ${visibleWhere(table, userId, access)} ORDER BY server_seq LIMIT ${limit + 1}`,
     );
@@ -131,7 +138,7 @@ export async function pull(userId: string, cursor: number, clientHash: string | 
     for (const u of rows) users[u.id] = { username: u.username, display_name: u.display_name };
   }
   return {
-    changes: page.map(({ table, row }) => ({ table, row: toPulled(table, row, userId, access) })),
+    changes: page.map(({ table, row }) => ({ table, row: downgradePulledRow(table, toPulled(table, row, userId, access), dataVersion) })),
     cursor: newCursor,
     more,
     access_hash: access.hash,

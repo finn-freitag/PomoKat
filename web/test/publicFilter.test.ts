@@ -33,6 +33,15 @@ describe('Öffentliche Filter', () => {
     const json = JSON.stringify(t) + JSON.stringify(filterMeadow(meadow, { listed: true }));
     expect(json).not.toMatch(/geheim|Müller|Schlüssel/);
   });
+  it('„ungefährer“ Baum verrät die Lage einer verborgenen/ungefähren Fläche nicht', () => {
+    // Fläche verborgen, Baum öffentlich mit ungefährer Position: nur die gerundete Baumposition
+    const hidden = filterTree({ ...tree, visibility: { listed: true, position: 'approx' } }, { ...meadow, visibility: { position: 'hidden' } }, { listed: true }, grafts)!;
+    expect(hidden.position).toEqual({ lat: 50, lng: 7, approx: true });
+    // Fläche ungefähr: gerundeter Mittelpunkt (wie die Fläche selbst), nicht der exakte Schwerpunkt
+    const approx = filterTree(tree, meadow, { listed: true, position: 'approx' }, grafts)!;
+    const m = filterMeadow(meadow, { listed: true, position: 'approx' })!;
+    expect({ lat: approx.position!.lat, lng: approx.position!.lng }).toEqual(m.center);
+  });
   it('einzelne Felder abschaltbar, Baum kann privat sein', () => {
     const t = filterTree({ ...tree, visibility: { variety: false, position: 'hidden', plantingYear: false } }, meadow, { listed: true }, grafts)!;
     expect(t.grafts).toBeNull();

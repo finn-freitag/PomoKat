@@ -2,21 +2,32 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
-import { formatDate, isValidShortId, MONTHS, photoKindLabel } from '@pomokat/shared';
-import { StatusBadge, YieldChart } from '@/components/domain';
+import { formatDate, formatMeasure, formatPlantingYear, isValidShortId, MONTHS, photoKindLabel } from '@pomokat/shared';
+import { Avatar, StatusBadge, YieldChart } from '@/components/domain';
 import { Icon } from '@/components/Icon';
 import { PublicMap } from '@/components/PublicMap';
 import { getUser } from '@/lib/auth/current';
 import { publicTreeByShortId } from '@/lib/data/public';
 import { env } from '@/lib/env';
 
+/** Erklärung des Bestimmungsstatus für Besucher (gesichert braucht keine). */
+const STATUS_HINTS: Partial<Record<string, string>> = {
+  unbestimmt: 'Die Sorte ist noch unbestimmt.',
+  verdacht: 'Die Sorte ist vermutet, aber noch nicht sicher bestimmt.',
+  nicht_bestimmbar: 'Die Sorte ließ sich nicht bestimmen.',
+  saemling: 'Der Baum ist ein Sämling, keine bekannte Sorte.',
+  unterlage: 'Hier ist die Unterlage durchgewachsen, die ursprüngliche Sorte ist verloren.',
+};
+
 type Params = { params: Promise<{ shortId: string }> };
 
 export const dynamic = 'force-dynamic';
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
-  const { shortId } = await params;
-  return { title: `Baum ${shortId}`, robots: { index: false } };
+  const sid = (await params).shortId.toLowerCase();
+  const d = isValidShortId(sid) ? await publicTreeByShortId(sid, null) : null;
+  const name = d?.tree?.grafts?.[0]?.name;
+  return { title: name ? `${name} – Baum-Infos` : 'Baum-Infos', robots: { index: false } };
 }
 
 /**
@@ -32,16 +43,31 @@ export default async function TreeInfoPage({ params }: Params) {
   if (!d) notFound();
   const t = d.tree;
 
+  const main = t?.grafts?.[0] ?? null;
+  const title = main ? (t!.grafts!.length > 1 ? t!.grafts!.map((g) => g.name).join(' · ') : main.name) : t?.label ? `Baum ${t.label}` : 'Streuobstbaum';
+  const meadowLink = t?.meadow_name ? (d.meadowShortId ? <Link href={`/w/${d.meadowShortId}`}>{t.meadow_name}</Link> : t.meadow_name) : null;
+
   return (
     <div className="narrow page stack-lg" style={{ maxWidth: 760 }}>
-      <div className="row">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/pomokat-icon.svg" alt="" width={56} height={56} style={{ borderRadius: 14 }} />
-        <div>
-          <div className="muted small">Baum-ID</div>
-          <h1 style={{ margin: 0 }} className="mono">
-            {d.shortId}
-          </h1>
+      <div className="public-head">
+        {t?.cover_photo_id ? (
+          <a href={`/api/v1/photos/${t.cover_photo_id}/file`} target="_blank" rel="noopener">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={`/api/v1/photos/${t.cover_photo_id}/file`} alt="Foto des Baums" className="cover" />
+          </a>
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src="/pomokat-icon.svg" alt="" width={72} height={72} style={{ borderRadius: 18, flex: 'none' }} />
+        )}
+        <div style={{ minWidth: 0 }}>
+          <h1>{title}</h1>
+          {t ? (
+            <div className="muted">
+              {main && t.label ? `Baum ${t.label}` : null}
+              {main && t.label && meadowLink ? ' · ' : null}
+              {meadowLink}
+            </div>
+          ) : null}
         </div>
       </div>
 
@@ -69,11 +95,14 @@ export default async function TreeInfoPage({ params }: Params) {
         </div>
       ) : (
         <>
-          {t.self_pick ? (
+          {t.gone ? (
+            <div className="alert warn">Dieser Baum ist abgegangen (abgestorben oder gefällt) und steht nicht mehr. Die Angaben dienen der Dokumentation.</div>
+          ) : null}
+          {t.self_pick && !t.gone ? (
             <div className="alert ok row" style={{ fontSize: 19 }}>
               <Icon name="hand-heart-outline" size={32} />
               <span>
-                <b>Äpfel dürfen hier kostenlos gepflückt werden.</b>
+                <b>Das Obst darf hier kostenlos gepflückt werden.</b>
                 <br />
                 <span className="small">Bitte rücksichtsvoll ernten, keine Äste abbrechen und nur für den eigenen Bedarf.</span>
               </span>
@@ -90,7 +119,7 @@ export default async function TreeInfoPage({ params }: Params) {
                       <span style={{ fontSize: 24, fontWeight: 800 }}>{g.name}</span>
                       <StatusBadge status={g.status} />
                     </div>
-                    {g.status !== 'gesichert' ? <span className="hint">{g.status === 'verdacht' ? 'Die Sorte ist noch nicht sicher bestimmt.' : 'Die Sorte ist noch unbestimmt.'}</span> : null}
+                    {STATUS_HINTS[g.status] ? <span className="hint">{STATUS_HINTS[g.status]}</span> : null}
                     <dl style={{ margin: 0 }}>
                       {g.taste ? (
                         <div className="kv">
@@ -127,25 +156,49 @@ export default async function TreeInfoPage({ params }: Params) {
             </section>
           ) : null}
 
-          {t.planting_year || t.stem_form || t.sponsorship || t.meadow_name ? (
+          {t.planting_year || t.stem_form || t.sponsorship || t.meadow_name || t.species || t.measures ? (
             <section className="card">
               <dl style={{ margin: 0 }}>
+                {t.species ? (
+                  <div className="kv">
+                    <dt>Obstart</dt>
+                    <dd>{t.species}</dd>
+                  </div>
+                ) : null}
                 {t.meadow_name ? (
                   <div className="kv">
                     <dt>Fläche</dt>
-                    <dd>{t.meadow_name}</dd>
+                    <dd>{meadowLink}</dd>
                   </div>
                 ) : null}
                 {t.planting_year ? (
                   <div className="kv">
                     <dt>Pflanzjahr</dt>
-                    <dd>{t.planting_year}</dd>
+                    <dd>{formatPlantingYear(t.planting_year, t.planting_year_estimated)}</dd>
                   </div>
                 ) : null}
                 {t.stem_form ? (
                   <div className="kv">
                     <dt>Stammform</dt>
                     <dd>{t.stem_form}</dd>
+                  </div>
+                ) : null}
+                {t.measures?.trunk_circumference_cm != null ? (
+                  <div className="kv">
+                    <dt>Stammumfang</dt>
+                    <dd>{formatMeasure('trunk_circumference_cm', t.measures.trunk_circumference_cm)}</dd>
+                  </div>
+                ) : null}
+                {t.measures?.tree_height_m != null ? (
+                  <div className="kv">
+                    <dt>Baumhöhe</dt>
+                    <dd>{formatMeasure('tree_height_m', t.measures.tree_height_m)}</dd>
+                  </div>
+                ) : null}
+                {t.measures?.crown_diameter_m != null ? (
+                  <div className="kv">
+                    <dt>Kronendurchmesser</dt>
+                    <dd>{formatMeasure('crown_diameter_m', t.measures.crown_diameter_m)}</dd>
                   </div>
                 ) : null}
                 {t.sponsorship ? (
@@ -193,15 +246,27 @@ export default async function TreeInfoPage({ params }: Params) {
             </section>
           ) : null}
 
+          {d.meadowShortId ? (
+            <Link className="btn secondary" href={`/w/${d.meadowShortId}`}>
+              <Icon name="vector-polygon" /> Alle Bäume der Fläche „{t.meadow_name}“
+            </Link>
+          ) : null}
+
           {d.owner.profileVisible ? (
-            <p className="muted">
-              Betreut von <Link href={`/${d.owner.username}`}>{d.owner.display_name}</Link>.
-            </p>
+            <Link href={`/${d.owner.username}`} className="row" style={{ textDecoration: 'none', color: 'inherit' }}>
+              <Avatar userId={d.owner.id} avatarKey={d.owner.avatar_key} name={d.owner.display_name} size={44} />
+              <span>
+                <span className="muted small" style={{ display: 'block' }}>
+                  Betreut von
+                </span>
+                <b>{d.owner.display_name}</b>
+              </span>
+            </Link>
           ) : null}
         </>
       )}
       <p className="small muted">
-        Diese Seite gehört zu einer QR-Baumplakette. Mehr über PomoKat, die freie Software für Streuobstwiesen: <Link href="/">{env.baseUrl.replace(/^https?:\/\//, '')}</Link>
+        Baum-ID <span className="mono">{d.shortId}</span> · Diese Seite gehört zu einer QR-Baumplakette. Mehr über PomoKat, die freie Software für Streuobstwiesen: <Link href="/">{env.baseUrl.replace(/^https?:\/\//, '')}</Link>
       </p>
     </div>
   );

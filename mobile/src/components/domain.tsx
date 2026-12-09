@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { BONITUR, STATUS } from '@/domain/constants';
+import { BONITUR, isGoneStatus, speciesDef, statusDef, treeStatusDef } from '@/domain/constants';
 import type { DeterminationStatus, Photo, TreeSummary } from '@/domain/types';
 import { formatDate, relativeFromNow } from '@/lib/date';
 import type { YieldYear } from '@/db/repo';
@@ -10,7 +10,7 @@ import { Badge, haptic, Icon, Row, T } from './ui';
 
 export function StatusBadge({ status }: { status: DeterminationStatus | null }) {
   if (!status) return <Badge label="Keine Sorte" color={colors.textMuted} bg={colors.surfaceAlt} icon="minus-circle-outline" />;
-  const s = STATUS[status];
+  const s = statusDef(status);
   return <Badge label={s.label} color={s.color} bg={s.soft} icon={s.icon} />;
 }
 
@@ -86,11 +86,11 @@ export function TreeRow({ t, onPress, selected, selectMode }: { t: TreeSummary; 
         onPress();
       }}
       accessibilityRole="button"
-      style={({ pressed }) => [styles.treeRow, selected && { borderColor: colors.primary, backgroundColor: colors.primarySoft }, pressed && { opacity: 0.7 }]}>
+      style={({ pressed }) => [styles.treeRow, isGoneStatus(t.tree_status) && { opacity: 0.6 }, selected && { borderColor: colors.primary, backgroundColor: colors.primarySoft }, pressed && { opacity: 0.7 }]}>
       {selectMode ? (
         <Icon name={selected ? 'checkbox-marked' : 'checkbox-blank-outline'} size={34} color={selected ? colors.primary : colors.textMuted} />
       ) : (
-        <View style={[styles.treeNum, t.worst_status && { backgroundColor: STATUS[t.worst_status].soft, borderColor: STATUS[t.worst_status].color }]}>
+        <View style={[styles.treeNum, t.worst_status && { backgroundColor: statusDef(t.worst_status).soft, borderColor: statusDef(t.worst_status).color }]}>
           <Text style={styles.treeNumText} numberOfLines={1}>
             {t.label ?? '?'}
           </Text>
@@ -101,7 +101,15 @@ export function TreeRow({ t, onPress, selected, selectMode }: { t: TreeSummary; 
           {t.varieties || 'Sorte noch nicht erfasst'}
         </T>
         <T muted size={font.small} numberOfLines={2}>
-          {[t.meadow_name ?? 'ohne Fläche', `Schnitt: ${relativeFromNow(t.last_cut)}`, t.owner_name ? `geteilt von ${t.owner_name}` : null].filter(Boolean).join(' · ')}
+          {[
+            t.tree_status && t.tree_status !== 'lebend' ? treeStatusDef(t.tree_status).label : null,
+            t.species && t.species !== 'apfel' ? speciesDef(t.species).label : null,
+            t.meadow_name ?? 'ohne Fläche',
+            `Schnitt: ${relativeFromNow(t.last_cut)}`,
+            t.owner_name ? `geteilt von ${t.owner_name}` : null,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
         </T>
       </View>
       {t.pick_allowed ? <Icon name="hand-heart-outline" size={24} color={colors.accent} /> : null}

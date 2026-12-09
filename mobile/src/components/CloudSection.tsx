@@ -87,7 +87,7 @@ function CloudLogin({ s }: { s: Settings }) {
       <Field label="Server-Adresse">
         <Input value={url} onChangeText={setUrl} placeholder="https://pomokat.example.org" autoCapitalize="none" autoCorrect={false} keyboardType="url" />
       </Field>
-      <Field label="E-Mail oder Username">
+      <Field label="E-Mail oder Benutzername">
         <Input value={id} onChangeText={setId} autoCapitalize="none" autoCorrect={false} autoComplete="username" />
       </Field>
       <Field label="Passwort">

@@ -26,10 +26,17 @@ export function yearOf(iso: string): number {
   return Number(iso.slice(0, 4));
 }
 
-/** "vor 3 Tagen", "vor 2 Jahren" … */
-export function relativeFromNow(iso?: string | null): string {
+/** Tage zwischen zwei lokalen Kalenderdaten (unabhängig von Uhrzeit und Zeitzone). */
+function localDayNumber(d: Date): number {
+  return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
+}
+
+/** "vor 3 Tagen", "vor 2 Jahren" … (Datum wird als lokales Kalenderdatum gelesen). */
+export function relativeFromNow(iso?: string | null, now: Date = new Date()): string {
   if (!iso) return 'nie';
-  const days = Math.floor((Date.now() - new Date(iso.slice(0, 10)).getTime()) / 86400000);
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
+  if (!y || !m || !d) return 'nie';
+  const days = localDayNumber(now) - localDayNumber(new Date(y, m - 1, d));
   if (days <= 0) return 'heute';
   if (days === 1) return 'gestern';
   if (days < 30) return `vor ${days} Tagen`;
@@ -39,15 +46,38 @@ export function relativeFromNow(iso?: string | null): string {
   return years === 1 ? 'vor 1 Jahr' : `vor ${years} Jahren`;
 }
 
-/** Bei Datums-Eingabe tolerant: "3.10.2025", "2025-10-03", "2025" → ISO. */
-export function parseGermanDate(input: string): string | null {
+/** Gibt es diesen Kalendertag (z. B. kein 31.04., 29.02. nur in Schaltjahren)? */
+export function isValidCalendarDate(y: number, m: number, d: number): boolean {
+  if (!Number.isInteger(y) || !Number.isInteger(m) || !Number.isInteger(d)) return false;
+  if (y < 1000 || y > 9999 || m < 1 || m > 12 || d < 1) return false;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
+/** Prüft einen ISO-Datumsanfang YYYY-MM-DD auf einen gültigen Kalendertag. */
+export function isValidIsoDate(s: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  return !!m && isValidCalendarDate(Number(m[1]), Number(m[2]), Number(m[3]));
+}
+
+/**
+ * Bei Datums-Eingabe tolerant: "3.10.2025", "03.10.25", "2025-10-03", "2025" → ISO.
+ * Ein reines Jahr ergibt den 1. Januar. Zweistellige Jahre: bis zum aktuellen
+ * Jahr 20xx, darüber 19xx. Ungültige Kalendertage ergeben null.
+ */
+export function parseGermanDate(input: string, now: Date = new Date()): string | null {
   const s = input.trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-  const m = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2,4})$/);
-  if (m) {
-    let y = Number(m[3]);
-    if (y < 100) y += 2000;
-    return `${y}-${String(m[2]).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`;
-  }
-  return null;
+  const p = (n: number) => String(n).padStart(2, '0');
+  let y: number, mo: number, d: number;
+  let m: RegExpMatchArray | null;
+  if ((m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/))) {
+    [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  } else if ((m = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2}|\d{4})$/))) {
+    [d, mo, y] = [Number(m[1]), Number(m[2]), Number(m[3])];
+    if (m[3].length === 2) y += y > now.getFullYear() % 100 ? 1900 : 2000;
+  } else if ((m = s.match(/^(\d{4})$/))) {
+    [y, mo, d] = [Number(m[1]), 1, 1];
+  } else return null;
+  if (!isValidCalendarDate(y, mo, d)) return null;
+  return `${y}-${p(mo)}-${p(d)}`;
 }

@@ -97,7 +97,7 @@ export default async function SharesPage(props: PageProps<'/app/shares'>) {
             ))}
           </ul>
         ) : (
-          <p className="muted">Niemand hat bisher etwas mit dir geteilt. Dein Username ist @{user.username}.</p>
+          <p className="muted">Niemand hat bisher etwas mit dir geteilt. Dein Benutzername ist @{user.username}.</p>
         )}
       </section>
     </div>
@@ -125,7 +125,7 @@ function ShareForm({ options, preset }: { options: { value: string; label: strin
         </select>
       </div>
       <div className="field">
-        <label htmlFor="username">Mit wem? (Username)</label>
+        <label htmlFor="username">Mit wem? (Benutzername)</label>
         <input id="username" name="username" className="input" placeholder="z. B. streuobst-verein" required autoComplete="off" />
       </div>
       <div className="field">

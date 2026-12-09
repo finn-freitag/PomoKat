@@ -2,15 +2,30 @@ import 'server-only';
 
 import { env } from '../env';
 
-/** Client-IP (hinter einem Reverse-Proxy aus X-Forwarded-For). */
-export function clientIp(h: Headers): string {
-  if (env.trustProxy) {
-    const xff = h.get('x-forwarded-for');
-    if (xff) return xff.split(',')[0].trim();
-    const real = h.get('x-real-ip');
-    if (real) return real.trim();
+/**
+ * Client-IP hinter Reverse-Proxys: Jeder Proxy hängt die Adresse seines
+ * Gegenübers rechts an X-Forwarded-For an. Vertrauenswürdig ist daher nur der
+ * Eintrag an Position `hops` von rechts – alles links davon kann der Client
+ * frei setzen (z. B. um Rate-Limits zu umgehen).
+ */
+export function clientIpFrom(h: Headers, hops: number): string {
+  if (hops <= 0) return '0.0.0.0';
+  const xff = h.get('x-forwarded-for');
+  if (xff) {
+    const parts = xff
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (parts.length) return parts[Math.max(0, parts.length - hops)].slice(0, 64);
   }
+  const real = h.get('x-real-ip')?.trim();
+  if (real) return real.slice(0, 64);
   return '0.0.0.0';
+}
+
+/** Client-IP gemäß TRUST_PROXY_HOPS. */
+export function clientIp(h: Headers): string {
+  return clientIpFrom(h, env.trustProxyHops);
 }
 
 /**

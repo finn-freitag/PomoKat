@@ -3,8 +3,8 @@ import Link from 'next/link';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { sql } from 'drizzle-orm';
 
-import { formatArea, MONTHS_SHORT, PROFILE_TILES, STATUS, normalizeUsername, yieldByYear, type DeterminationStatus, type ProfileTileType } from '@pomokat/shared';
-import { YieldChart } from '@/components/domain';
+import { formatArea, MONTHS_SHORT, PROFILE_TILES, emptyStatusCounts, PUBLIC_STATUS_ORDER, STATUS, normalizeUsername, worstStatusOf, yieldByYear, type DeterminationStatus, type ProfileTileType } from '@pomokat/shared';
+import { Avatar, YieldChart } from '@/components/domain';
 import { Icon } from '@/components/Icon';
 import { PublicMap } from '@/components/PublicMap';
 import { getUser } from '@/lib/auth/current';
@@ -54,8 +54,7 @@ export default async function ProfilePage({ params }: Params) {
     <div className="container page stack-lg">
       <div className="page-head">
         <div className="row">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/pomokat-icon.svg" alt="" width={56} height={56} style={{ borderRadius: 14 }} />
+          <Avatar userId={owner.id} avatarKey={owner.avatar_key} name={owner.display_name} size={72} />
           <div>
             <h1 style={{ margin: 0 }}>{owner.display_name}</h1>
             <span className="muted">@{owner.username}</span>
@@ -126,7 +125,7 @@ function renderTile(type: ProfileTileType, d: ProfileData, about: string): React
     case 'map': {
       const trees = d.trees
         .filter((t) => t.position && !t.position.approx)
-        .map((t) => ({ id: t.id, lat: t.position!.lat, lng: t.position!.lng, label: t.label, status: worst(t.grafts), pick: !!t.self_pick, title: t.grafts?.map((g) => g.name).join(', ') }));
+        .map((t) => ({ id: t.id, lat: t.position!.lat, lng: t.position!.lng, label: t.label, status: worst(t.grafts), pick: !!t.self_pick, title: t.grafts?.map((g) => g.name).join(', '), href: `/b/${t.short_id}` }));
       const meadows = d.meadows.filter((m) => m.polygon).map((m) => ({ id: m.id, name: m.name, color: '#F2C14E', polygon: m.polygon! }));
       const markers = [
         ...d.meadows.filter((m) => !m.polygon && m.center).map((m) => ({ ...m.center!, title: `${m.name} (ungefähre Lage)` })),
@@ -194,7 +193,7 @@ function renderTile(type: ProfileTileType, d: ProfileData, about: string): React
                   <span className="bold" style={{ display: 'block' }}>
                     {t.grafts?.length ? t.grafts.map((g) => g.name).join(', ') : t.grafts ? 'Sorte noch nicht erfasst' : `Baum ${t.short_id}`}
                   </span>
-                  <span className="muted small">{[t.meadow_name, t.planting_year ? `gepflanzt ${t.planting_year}` : null].filter(Boolean).join(' · ')}</span>
+                  <span className="muted small">{[t.meadow_name, t.species && t.species !== 'Apfel' ? t.species : null, t.planting_year ? `gepflanzt ${t.planting_year_estimated ? 'ca. ' : ''}${t.planting_year}` : null].filter(Boolean).join(' · ')}</span>
                 </span>
                 {t.self_pick ? <Icon name="hand-heart-outline" color="var(--accent)" title="Selbstpflücken erlaubt" /> : null}
               </Link>
@@ -206,7 +205,7 @@ function renderTile(type: ProfileTileType, d: ProfileData, about: string): React
       const map = new Map<string, { count: number; status: Record<DeterminationStatus, number>; ripening: number | null | undefined }>();
       for (const t of d.trees)
         for (const g of t.grafts ?? []) {
-          const v = map.get(g.name) ?? { count: 0, status: { unbestimmt: 0, verdacht: 0, gesichert: 0 }, ripening: g.ripening_month };
+          const v = map.get(g.name) ?? { count: 0, status: emptyStatusCounts(), ripening: g.ripening_month };
           v.count++;
           v.status[g.status]++;
           map.set(g.name, v);
@@ -225,7 +224,7 @@ function renderTile(type: ProfileTileType, d: ProfileData, about: string): React
                     {v.ripening ? ` · Pflückreife ${MONTHS_SHORT[v.ripening - 1]}` : ''}
                   </span>
                 </span>
-                {(['gesichert', 'verdacht', 'unbestimmt'] as const)
+                {PUBLIC_STATUS_ORDER
                   .filter((s) => v.status[s])
                   .map((s) => (
                     <span key={s} className={`badge ${s}`} title={STATUS[s].label}>
@@ -242,15 +241,18 @@ function renderTile(type: ProfileTileType, d: ProfileData, about: string): React
       return (
         <ul className="list">
           {d.meadows.map((m) => (
-            <li key={m.id} className="list-item">
-              <Icon name="vector-polygon" color="var(--primary)" />
-              <span style={{ flex: 1 }}>
-                <b>{m.name}</b>
-                <span className="muted small" style={{ display: 'block' }}>
-                  {d.trees.filter((t) => t.meadow_id === m.id).length} öffentliche Bäume{m.area != null ? ` · ${formatArea(m.area)}` : ''}
+            <li key={m.id}>
+              <Link className="list-item" href={m.short_id ? `/w/${m.short_id}` : '#'}>
+                <Icon name="vector-polygon" color="var(--primary)" />
+                <span style={{ flex: 1 }}>
+                  <b>{m.name}</b>
+                  <span className="muted small" style={{ display: 'block' }}>
+                    {d.trees.filter((t) => t.meadow_id === m.id).length} öffentliche Bäume{m.area != null ? ` · ${formatArea(m.area)}` : ''}
+                  </span>
                 </span>
-              </span>
-              {m.self_pick ? <Icon name="hand-heart-outline" color="var(--accent)" title="Selbstpflücken erlaubt" /> : null}
+                {m.self_pick ? <Icon name="hand-heart-outline" color="var(--accent)" title="Selbstpflücken erlaubt" /> : null}
+                <Icon name="chevron-right" />
+              </Link>
             </li>
           ))}
         </ul>
@@ -261,7 +263,7 @@ function renderTile(type: ProfileTileType, d: ProfileData, about: string): React
       return (
         <>
           <p className="muted" style={{ margin: 0 }}>
-            An diesen Bäumen dürfen Äpfel kostenlos gepflückt werden. Bitte rücksichtsvoll ernten und nichts beschädigen.
+            An diesen Bäumen darf Obst kostenlos gepflückt werden. Bitte rücksichtsvoll ernten und nichts beschädigen.
           </p>
           <ul className="list">
             {trees.map((t) => (
@@ -286,8 +288,7 @@ function renderTile(type: ProfileTileType, d: ProfileData, about: string): React
 
 function worst(grafts: { status: DeterminationStatus }[] | null): DeterminationStatus | null {
   if (!grafts?.length) return null;
-  const order: DeterminationStatus[] = ['unbestimmt', 'verdacht', 'gesichert'];
-  return order[Math.min(...grafts.map((g) => order.indexOf(g.status)))];
+  return worstStatusOf(grafts.map((g) => g.status));
 }
 
 function dedupe<T extends { lat: number; lng: number }>(arr: T[]): T[] {

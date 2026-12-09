@@ -4,20 +4,16 @@ import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 
 import type { FormState } from '@/components/forms';
-import { checkLogin, resetPasswordWithToken, sendResetMail, signup } from '@/lib/accounts';
+import { CHECK_MAIL_TEXT, loginWithLimits, MAX_IDENTIFIER, resetPasswordWithToken, sendResetMail, signup } from '@/lib/accounts';
 import { setSessionCookie } from '@/lib/auth/current';
 import { LIMITS, rateLimit } from '@/lib/auth/rateLimit';
+import { safeNext } from '@/lib/auth/redirect';
 import { clientIp } from '@/lib/auth/request';
 import { createWebSession } from '@/lib/auth/sessions';
 import { env } from '@/lib/env';
 import { mailEnabled } from '@/lib/mail';
 
 const s = (fd: FormData, k: string) => String(fd.get(k) ?? '');
-
-/** Nur interne Weiterleitungen zulassen (kein Open Redirect). */
-function safeNext(n: string) {
-  return n.startsWith('/') && !n.startsWith('//') && !n.startsWith('/\\') ? n : '/app';
-}
 
 async function startSession(userId: string) {
   const h = await headers();
@@ -27,12 +23,7 @@ async function startSession(userId: string) {
 
 export async function loginAction(_: FormState, fd: FormData): Promise<FormState> {
   const h = await headers();
-  const ip = clientIp(h);
-  const identifier = s(fd, 'identifier').trim().toLowerCase();
-  const a = rateLimit(`login:ip:${ip}`, LIMITS.loginPerIp.limit, LIMITS.loginPerIp.windowMs);
-  const b = rateLimit(`login:id:${identifier}`, LIMITS.loginPerAccount.limit, LIMITS.loginPerAccount.windowMs);
-  if (!a.ok || !b.ok) return { error: `Zu viele Anmeldeversuche. Bitte in ${Math.ceil(Math.max(a.retryAfterSec, b.retryAfterSec) / 60)} Minuten erneut versuchen.` };
-  const r = await checkLogin(identifier, s(fd, 'password'));
+  const r = await loginWithLimits(s(fd, 'identifier'), s(fd, 'password'), clientIp(h));
   if (!r.ok) return { error: r.error };
   await startSession(r.value.id);
   redirect(safeNext(s(fd, 'next')));
@@ -47,8 +38,8 @@ export async function signupAction(_: FormState, fd: FormData): Promise<FormStat
   if (s(fd, 'password') !== s(fd, 'password2')) return { error: 'Die Passwörter stimmen nicht überein.', field: 'password2' };
   if (!fd.get('accept')) return { error: 'Bitte stimme der Datenschutzerklärung zu.', field: 'accept' };
   const r = await signup({ email: s(fd, 'email'), username: s(fd, 'username'), displayName: s(fd, 'displayName'), password: s(fd, 'password') });
-  if (!r.ok) return { error: r.error, field: r.field };
-  if (env.requireEmailVerification && mailEnabled()) return { ok: 'Fast geschafft! Bitte bestätige deine E-Mail-Adresse über den Link in der Mail, die wir dir geschickt haben.' };
+  if (!r.ok) return r.code === 'check_mail' ? { ok: r.error } : { error: r.error, field: r.field };
+  if (env.requireEmailVerification && mailEnabled()) return { ok: CHECK_MAIL_TEXT };
   await startSession(r.value.id);
   redirect('/app?welcome=1');
 }
@@ -58,7 +49,9 @@ export async function forgotAction(_: FormState, fd: FormData): Promise<FormStat
   const h = await headers();
   const rl = rateLimit(`mail:${clientIp(h)}`, LIMITS.mailPerIp.limit, LIMITS.mailPerIp.windowMs);
   if (!rl.ok) return { error: 'Zu viele Anfragen. Bitte später erneut versuchen.' };
-  await sendResetMail(s(fd, 'identifier')).catch((e) => console.warn('[PomoKat] Reset-Mail fehlgeschlagen', e));
+  const identifier = s(fd, 'identifier');
+  if (identifier.length > MAX_IDENTIFIER) return { ok: 'Falls ein Konto existiert, haben wir dir eine E-Mail mit einem Link geschickt.' };
+  await sendResetMail(identifier).catch((e) => console.warn('[PomoKat] Reset-Mail fehlgeschlagen', e));
   return { ok: 'Falls ein Konto existiert, haben wir dir eine E-Mail mit einem Link geschickt.' };
 }
 

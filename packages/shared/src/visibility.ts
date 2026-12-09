@@ -50,7 +50,9 @@ export function roundCoord(n: number): number {
 
 /**
  * Öffentliche Position eines Baums nach Einstellung:
- * exakt, ungefähr (Mittelpunkt der Fläche, sonst gerundet) oder gar nicht.
+ * exakt, ungefähr (gerundeter Mittelpunkt der Fläche, sonst gerundete Baumposition)
+ * oder gar nicht. Auch der Flächenmittelpunkt wird gerundet – sonst verriete ein
+ * „ungefährer“ Baum die genaue Lage einer verborgenen/ungefähren Fläche.
  */
 export function publicTreePosition(
   mode: PositionVisibility,
@@ -60,7 +62,7 @@ export function publicTreePosition(
   if (mode === 'hidden' || tree.lat == null || tree.lng == null) return null;
   if (mode === 'exact') return { lat: tree.lat, lng: tree.lng, approx: false };
   const c = meadowPolygon && meadowPolygon.length >= 3 ? centroid(meadowPolygon) : null;
-  if (c) return { lat: c.lat, lng: c.lng, approx: true };
+  if (c) return { lat: roundCoord(c.lat), lng: roundCoord(c.lng), approx: true };
   return { lat: roundCoord(tree.lat), lng: roundCoord(tree.lng), approx: true };
 }
 

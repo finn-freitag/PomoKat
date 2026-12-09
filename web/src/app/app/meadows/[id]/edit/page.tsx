@@ -24,7 +24,7 @@ export default async function Page(props: PageProps<'/app/meadows/[id]/edit'>) {
         isNew={!!sp.isNew}
         isOwner={m.role === 'owner'}
         accountVisibility={resolveVisibility(ownerSettings?.default_visibility ?? null)}
-        meadow={{ id: m.id, name: m.name, color: m.color, owner_info: m.owner_info, notes: m.notes, self_pick: m.self_pick, visibility: m.visibility }}
+        meadow={{ id: m.id, name: m.name, color: m.color, owner_info: m.owner_info, notes: m.notes, self_pick: m.self_pick, visibility: m.visibility, public_info: m.public_info, short_id: m.short_id, parcel: m.parcel, funding_program: m.funding_program, contract_number: m.contract_number, managed_since: m.managed_since }}
       />
     </div>
   );

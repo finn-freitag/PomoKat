@@ -29,7 +29,7 @@ export default async function Page(props: PageProps<'/app/trees/[id]/photos'>) {
           {editable ? <PhotoUpload treeId={id} kind="allgemein" /> : null}
         </div>
       </div>
-      <PhotoTimeline photos={photos} editable={editable} />
+      <PhotoTimeline photos={photos} editable={editable} isOwner={t.role === 'owner'} treeId={id} coverId={t.cover_photo_id} />
     </div>
   );
 }

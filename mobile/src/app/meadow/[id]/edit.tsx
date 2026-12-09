@@ -8,7 +8,8 @@ import { VisibilityEditor } from '@/components/VisibilityEditor';
 import { deleteMeadow, getAccountVisibility, getMeadow, updateMeadow } from '@/db/repo';
 import { MEADOW_COLORS, SELF_PICK_LABEL } from '@/domain/constants';
 import { isOwnerOrLocal, type Meadow, type VisibilityOverride } from '@/domain/types';
-import { resolveVisibility } from '@pomokat/shared';
+import { parseGermanDate, resolveVisibility } from '@pomokat/shared';
+import { formatDate } from '@/lib/date';
 import { goBack } from '@/lib/nav';
 import { colors, space } from '@/theme';
 
@@ -16,9 +17,14 @@ export default function MeadowEditScreen() {
   const { id, isNew } = useLocalSearchParams<{ id: string; isNew?: string }>();
   const [m, setM] = useState<Meadow | null>(null);
   const [accountVis, setAccountVis] = useState<VisibilityOverride>(null);
+  const [since, setSince] = useState('');
 
   useEffect(() => {
-    getMeadow(id).then(setM);
+    getMeadow(id).then((x) => {
+      setM(x);
+      const ms = x?.managed_since;
+      setSince(ms ? (ms.length >= 10 ? formatDate(ms) : ms) : '');
+    });
     getAccountVisibility().then(setAccountVis);
   }, [id]);
 
@@ -27,9 +33,20 @@ export default function MeadowEditScreen() {
 
   async function save() {
     if (!m) return;
+    // „Bewirtschaftung seit“: Jahr (2015) oder Datum TT.MM.JJJJ
+    const t = since.trim();
+    const managedSince = !t ? null : /^\d{4}$/.test(t) ? t : parseGermanDate(t);
+    if (t && !managedSince) {
+      Alert.alert('Bewirtschaftung seit', 'Bitte ein Jahr (z. B. 2015) oder ein Datum (TT.MM.JJJJ) eingeben.');
+      return;
+    }
     const owner = isOwnerOrLocal(m);
     await updateMeadow(id, {
-      name: m.name.trim() || 'Wiese',
+      parcel: m.parcel?.trim() || null,
+      funding_program: m.funding_program?.trim() || null,
+      contract_number: m.contract_number?.trim() || null,
+      managed_since: managedSince,
+      name: m.name.trim() || 'Fläche',
       notes: m.notes?.trim() || null,
       owner_info: m.owner_info?.trim() || null,
       color: m.color,
@@ -70,6 +87,21 @@ export default function MeadowEditScreen() {
 
       <Field label="Notizen">
         <DictationInput value={m.notes ?? ''} onChangeText={(v) => set('notes', v)} placeholder="Zufahrt, Schlüssel, Besonderheiten …" />
+      </Field>
+
+      <SectionTitle>Förder- und Flächenangaben</SectionTitle>
+      <T muted>Privat – erscheinen nie öffentlich, aber im Maßnahmennachweis der Fläche.</T>
+      <Field label="Gemarkung / Flur / Flurstück">
+        <Input value={m.parcel ?? ''} onChangeText={(v) => set('parcel', v)} placeholder="z. B. Musterdorf, Flur 3, Flst. 112/4" />
+      </Field>
+      <Field label="Förderprogramm">
+        <Input value={m.funding_program ?? ''} onChangeText={(v) => set('funding_program', v)} placeholder="z. B. VNP, FAKT, Vertragsnaturschutz" />
+      </Field>
+      <Field label="Vertrags- / Antragsnummer">
+        <Input value={m.contract_number ?? ''} onChangeText={(v) => set('contract_number', v)} placeholder="optional" />
+      </Field>
+      <Field label="Bewirtschaftung seit" hint="Jahr oder Datum (TT.MM.JJJJ)">
+        <Input value={since} onChangeText={setSince} placeholder="z. B. 2015" keyboardType="numbers-and-punctuation" />
       </Field>
 
       <SectionTitle>Selbstpflücken</SectionTitle>

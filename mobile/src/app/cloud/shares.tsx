@@ -7,7 +7,7 @@ import { ROLE_LABELS, SHARE_ROLES } from '@/domain/constants';
 import { createShare, getShares, removeShare, updateShareRole, type SharesData } from '@/services/account';
 import { colors, font, space } from '@/theme';
 
-/** Freigaben verwalten: Flächen/Bäume per Username zum Lesen oder Bearbeiten freigeben. */
+/** Freigaben verwalten: Flächen/Bäume per Benutzername zum Lesen oder Bearbeiten freigeben. */
 export default function SharesScreen() {
   const [data, setData] = useState<SharesData | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -57,7 +57,7 @@ export default function SharesScreen() {
             <T muted>Noch keine synchronisierten Flächen oder Bäume.</T>
           )}
         </Field>
-        <Field label="Mit wem? (Username)">
+        <Field label="Mit wem? (Benutzername)">
           <Input value={username} onChangeText={setUsername} autoCapitalize="none" autoCorrect={false} placeholder="z. B. streuobst-verein" />
         </Field>
         <Field label="Rolle">

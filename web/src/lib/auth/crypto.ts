@@ -12,7 +12,10 @@ export function randomToken(bytes = 32): string {
  */
 export function sha256(s: string): string {
   const key = process.env.SECRET;
-  return key ? createHmac('sha256', key).update(s).digest('hex') : createHash('sha256').update(s).digest('hex');
+  if (key) return createHmac('sha256', key).update(s).digest('hex');
+  // Ungeschlüsselter Fallback nur in Entwicklung/Tests (in Produktion startet der Server ohne SECRET nicht)
+  if (process.env.NODE_ENV === 'production') throw new Error('SECRET ist nicht gesetzt');
+  return createHash('sha256').update(s).digest('hex');
 }
 
 export function hmac(secret: string, s: string): string {
