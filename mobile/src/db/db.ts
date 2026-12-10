@@ -232,6 +232,31 @@ const MIGRATIONS: ((db: SQLite.SQLiteDatabase) => Promise<void>)[] = [
     // Die Cloud hat die neuen Tabellen ggf. schon befüllt: einmal alles neu holen
     await db.runAsync(`UPDATE settings SET value = '0' WHERE key = 'syncCursor'`);
   },
+
+  // v6 – Lokale Offline-Kartengebiete (rein lokal auf dem Gerät, kein Cloud-Sync)
+  async (db) => {
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS offline_regions (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        source_id TEXT NOT NULL,
+        source_name TEXT NOT NULL,
+        north REAL NOT NULL,
+        south REAL NOT NULL,
+        east REAL NOT NULL,
+        west REAL NOT NULL,
+        min_zoom INTEGER NOT NULL,
+        max_zoom INTEGER NOT NULL,
+        tile_count INTEGER NOT NULL,
+        cached_count INTEGER NOT NULL DEFAULT 0,
+        bytes INTEGER NOT NULL DEFAULT 0,
+        meadow_id TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_offline_regions_source ON offline_regions(source_id);
+    `);
+  },
 ];
 
 async function migrate(db: SQLite.SQLiteDatabase) {
