@@ -93,7 +93,7 @@ export function AdminMail({ users, smtp }: { users: U[]; smtp: boolean }) {
       <Field label="Betreff" htmlFor="am-subject">
         <input id="am-subject" className="input" maxLength={200} value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="z. B. Neue Funktion: Flächen-Plaketten" />
       </Field>
-      <Field label="Nachricht" htmlFor="am-body" hint="Markdown möglich: **fett**, _kursiv_, [Link](https://…), Listen mit „- “, Überschriften mit „## “. Platzhalter: {name} = Anzeigename, {username}. Anrede und Grußformel ergänzt die Vorlage automatisch.">
+      <Field label="Nachricht" htmlFor="am-body" hint="Markdown möglich: **fett**, _kursiv_, [Link](https://…), Listen mit „- “, Überschriften mit „## “. Platzhalter: {name} = Anzeigename, {username} = Benutzername, {instance} = Instanzname. Anrede und Grußformel stammen aus der E-Mail-Vorlage oben.">
         <textarea id="am-body" className="input" rows={10} value={body} onChange={(e) => setBody(e.target.value)} placeholder={'es gibt Neuigkeiten …\n\n- Punkt 1\n- Punkt 2'} />
       </Field>
 

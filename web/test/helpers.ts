@@ -14,7 +14,7 @@ export async function resetDb() {
     await runMigrations();
     migrated = true;
   }
-  await db.execute(sql`TRUNCATE users, sessions, email_tokens, username_redirects, meadows, trees, grafts, determinations, logs, photos, tasks, shares CASCADE`);
+  await db.execute(sql`TRUNCATE users, sessions, email_tokens, username_redirects, meadows, trees, grafts, determinations, logs, photos, tasks, shares, instance_settings CASCADE`);
   await db.execute(sql`TRUNCATE varieties CASCADE`);
   await seedBuiltinVarieties();
 }
