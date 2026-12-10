@@ -13,7 +13,8 @@ export const RESERVED_USERNAMES = new Set([
   'forgot', 'reset', 'verify', 'passwort', 'password', 'konto', 'account', 'profile', 'profil', 'static', 'public', '_next',
   'assets', 'images', 'img', 'favicon', 'robots', 'sitemap', 'manifest', 'icon', 'apple-icon', 'opengraph-image',
   'download', 'downloads', 'apk', 'docs', 'doku', 'hilfe', 'help', 'support', 'about', 'ueber', 'kontakt', 'contact',
-  'pomokat', 'root', 'system', 'null', 'undefined', 'me', 'ich', 'user', 'users', 'u', 'www', 'mail', 'cloud', 'selfhost',
+  'funktionen', 'features', 'mitmachen', 'beitragen', 'contributing', 'faq', 'anleitung', 'install', 'installieren', 'screenshots',
+  'pomokat', 'root', 'system', 'null', 'undefined', 'me', 'ich', 'user', 'users', 'u', 'w', 'www', 'mail', 'cloud', 'selfhost',
   'selbsthosten', 'health', 'status', 'baum', 'baeume', 'flaeche', 'flaechen', 'sorten', 'qr', 'share', 'shares', 'freigaben',
 ]);
 

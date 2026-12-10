@@ -1,18 +1,31 @@
 import { Directory, File, Paths } from 'expo-file-system';
 
-import { latToTileY, lngToTileX } from '@/lib/geo';
+import {
+  countTilesInBounds,
+  isTileCoveredByBounds,
+  tileRangeForZoom,
+  tilesInBounds,
+  type Bounds,
+  type OfflineRegionSpec,
+} from '@pomokat/shared';
 import { tileUrl, type TileSource } from './tileSources';
+
+export { countTilesInBounds, tilesInBounds, type Bounds };
 
 /**
  * Persistenter Kachel-Cache im App-Dokumentenverzeichnis.
  * Jede einmal angesehene Kachel bleibt offline verfügbar; zusätzlich können
- * ganze Gebiete vorab heruntergeladen werden (sofern die Quelle es erlaubt).
+ * ganze Gebiete vorab heruntergeladen, geprüft und gezielt gelöscht werden.
  */
 
 const root = () => new Directory(Paths.document, 'tiles');
 
+function tileFileById(srcId: string, z: number, x: number, y: number) {
+  return new File(root(), srcId, String(z), String(x), `${y}.img`);
+}
+
 function tileFile(src: TileSource, z: number, x: number, y: number) {
-  return new File(root(), src.id, String(z), String(x), `${y}.img`);
+  return tileFileById(src.id, z, x, y);
 }
 
 function isImage(bytes: Uint8Array) {
@@ -31,6 +44,9 @@ function mimeOf(bytes: Uint8Array) {
 
 // Begrenzte Parallelität, damit Kachelserver nicht überlastet werden.
 const MAX_PARALLEL = 6;
+const FETCH_TIMEOUT_MS = 10_000;
+const MAX_INSPECT_TILES = 12_000;
+
 let running = 0;
 const queue: (() => void)[] = [];
 async function limited<T>(fn: () => Promise<T>): Promise<T> {
@@ -44,29 +60,34 @@ async function limited<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-async function download(src: TileSource, z: number, x: number, y: number): Promise<File | null> {
+async function downloadTile(src: TileSource, z: number, x: number, y: number): Promise<{ file: File | null; cached: boolean }> {
   const file = tileFile(src, z, x, y);
-  if (file.exists) return file;
+  if (file.exists && (file.size ?? 0) > 0) return { file, cached: true };
   return limited(async () => {
+    if (file.exists && (file.size ?? 0) > 0) return { file, cached: true };
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
     try {
       const dir = file.parentDirectory;
-      if (!dir.exists) dir.create({ intermediates: true });
-      const res = await fetch(tileUrl(src, z, x, y));
-      if (!res.ok) return null;
+      if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
+      const res = await fetch(tileUrl(src, z, x, y), { signal: controller.signal });
+      if (!res.ok) return { file: null, cached: false };
       const bytes = new Uint8Array(await res.arrayBuffer());
-      if (!isImage(bytes)) return null; // z. B. WMS-Fehlermeldung als XML – nicht cachen
+      if (!isImage(bytes)) return { file: null, cached: false }; // z. B. WMS-Fehlermeldung als XML – nicht cachen
       file.create({ overwrite: true });
       await file.write(bytes);
-      return file;
+      return { file, cached: false };
     } catch {
-      return null;
+      return { file: null, cached: false };
+    } finally {
+      clearTimeout(timer);
     }
   });
 }
 
 /** Liefert eine Kachel als data-URI (aus dem Cache oder frisch geladen) – null wenn offline & nicht gecacht. */
 export async function getTileDataUri(src: TileSource, z: number, x: number, y: number): Promise<string | null> {
-  const file = await download(src, z, x, y);
+  const { file } = await downloadTile(src, z, x, y);
   if (!file) return null;
   try {
     const bytes = await file.bytes();
@@ -77,49 +98,233 @@ export async function getTileDataUri(src: TileSource, z: number, x: number, y: n
   }
 }
 
-export type Bounds = { north: number; south: number; east: number; west: number };
+export type AreaCacheInspection = {
+  total: number;
+  cached: number;
+  missing: number;
+  bytes: number;
+};
 
-export function tilesInBounds(b: Bounds, minZ: number, maxZ: number) {
-  const tiles: { z: number; x: number; y: number }[] = [];
-  for (let z = minZ; z <= maxZ; z++) {
-    const x0 = lngToTileX(b.west, z), x1 = lngToTileX(b.east, z);
-    const y0 = latToTileY(b.north, z), y1 = latToTileY(b.south, z);
-    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) tiles.push({ z, x, y });
+/** Prüft auf dem Dateisystem, wie viele Kacheln eines Gebiets tatsächlich lokal vorhanden sind. */
+export function inspectAreaCache(srcOrId: TileSource | string, b: Bounds, minZ: number, maxZ: number): AreaCacheInspection {
+  const srcId = typeof srcOrId === 'string' ? srcOrId : srcOrId.id;
+  const effectiveMaxZ = typeof srcOrId === 'string' ? maxZ : Math.min(maxZ, srcOrId.maxNativeZoom);
+  const total = countTilesInBounds(b, minZ, effectiveMaxZ);
+  if (total === 0) return { total: 0, cached: 0, missing: 0, bytes: 0 };
+  if (total > MAX_INSPECT_TILES) return { total, cached: 0, missing: total, bytes: 0 };
+
+  const srcDir = new Directory(root(), srcId);
+  if (!srcDir.exists) return { total, cached: 0, missing: total, bytes: 0 };
+
+  let cached = 0;
+  let bytes = 0;
+  for (let z = minZ; z <= effectiveMaxZ; z++) {
+    const zDir = new Directory(srcDir, String(z));
+    if (!zDir.exists) continue;
+    const { x0, x1, y0, y1 } = tileRangeForZoom(b, z);
+    for (let x = x0; x <= x1; x++) {
+      const xDir = new Directory(zDir, String(x));
+      if (!xDir.exists) continue;
+      for (let y = y0; y <= y1; y++) {
+        const f = new File(xDir, `${y}.img`);
+        if (f.exists) {
+          const sz = f.size ?? 0;
+          if (sz > 0) {
+            cached++;
+            bytes += sz;
+          }
+        }
+      }
+    }
   }
-  return tiles;
+  return { total, cached, missing: Math.max(0, total - cached), bytes };
 }
 
-/** Lädt alle Kacheln eines Gebiets für die Offline-Nutzung herunter. */
+export type DownloadProgress = {
+  done: number;
+  total: number;
+  downloaded: number;
+  skipped: number;
+  failed: number;
+};
+
+/**
+ * Lädt alle fehlenden Kacheln eines Gebiets für die Offline-Nutzung herunter.
+ * Bereits lokal vorhandene Kacheln werden übersprungen (Resuming / Lücken füllen).
+ */
 export async function downloadArea(
   src: TileSource,
   b: Bounds,
   minZ: number,
   maxZ: number,
-  onProgress: (done: number, total: number) => void,
+  onProgress: (p: DownloadProgress) => void,
   isCancelled: () => boolean,
-): Promise<{ ok: number; failed: number }> {
+): Promise<DownloadProgress> {
   const tiles = tilesInBounds(b, minZ, Math.min(maxZ, src.maxNativeZoom));
-  let done = 0, ok = 0, failed = 0;
-  onProgress(0, tiles.length);
+  let done = 0,
+    downloaded = 0,
+    skipped = 0,
+    failed = 0;
+  const emit = () => onProgress({ done, total: tiles.length, downloaded, skipped, failed });
+  emit();
+
+  if (tiles.length === 0) return { done: 0, total: 0, downloaded: 0, skipped: 0, failed: 0 };
+
   // Feste Zahl von Workern, die vor jeder Kachel den Abbruch prüfen – so
   // greift „Abbrechen“ sofort und nicht erst nach allen eingeplanten Kacheln.
   let next = 0;
   const worker = async () => {
+    let skipStreak = 0;
     while (next < tiles.length && !isCancelled()) {
       const t = tiles[next++];
-      const f = await download(src, t.z, t.x, t.y);
-      if (f) ok++;
-      else failed++;
-      onProgress(++done, tiles.length);
+      const existing = tileFile(src, t.z, t.x, t.y);
+      if (existing.exists && (existing.size ?? 0) > 0) {
+        skipped++;
+        done++;
+        skipStreak++;
+        if (skipStreak >= 40) {
+          skipStreak = 0;
+          emit();
+          await new Promise<void>((r) => setTimeout(r, 0));
+        }
+        continue;
+      }
+      skipStreak = 0;
+      const res = await downloadTile(src, t.z, t.x, t.y);
+      if (res.file) {
+        if (res.cached) skipped++;
+        else downloaded++;
+      } else {
+        failed++;
+      }
+      done++;
+      emit();
     }
   };
+
   await Promise.all(Array.from({ length: Math.min(MAX_PARALLEL, tiles.length) }, worker));
-  return { ok, failed };
+  emit();
+  return { done, total: tiles.length, downloaded, skipped, failed };
+}
+
+/**
+ * Löscht Kacheln eines entfernten Gebiets – Kacheln, die noch von anderen
+ * gespeicherten Gebieten derselben Quelle abgedeckt werden, bleiben erhalten.
+ */
+export function deleteRegionTiles(
+  srcId: string,
+  b: Bounds,
+  minZ: number,
+  maxZ: number,
+  keepRegions: OfflineRegionSpec[],
+): { deleted: number; kept: number } {
+  const srcDir = new Directory(root(), srcId);
+  if (!srcDir.exists) return { deleted: 0, kept: 0 };
+
+  const sameSourceKeep = keepRegions.filter((r) => r.source_id === srcId);
+  let deleted = 0;
+  let kept = 0;
+
+  for (let z = minZ; z <= maxZ; z++) {
+    const zDir = new Directory(srcDir, String(z));
+    if (!zDir.exists) continue;
+    const { x0, x1, y0, y1 } = tileRangeForZoom(b, z);
+    for (let x = x0; x <= x1; x++) {
+      const xDir = new Directory(zDir, String(x));
+      if (!xDir.exists) continue;
+      for (let y = y0; y <= y1; y++) {
+        if (isTileCoveredByBounds(z, x, y, sameSourceKeep)) {
+          kept++;
+          continue;
+        }
+        const f = new File(xDir, `${y}.img`);
+        if (f.exists) {
+          try {
+            f.delete();
+            deleted++;
+          } catch {}
+        }
+      }
+      try {
+        if (xDir.exists && xDir.list().length === 0) xDir.delete();
+      } catch {}
+    }
+    try {
+      if (zDir.exists && zDir.list().length === 0) zDir.delete();
+    } catch {}
+  }
+
+  return { deleted, kept };
+}
+
+export function sourceCacheSizeBytes(srcId: string): number {
+  const d = new Directory(root(), srcId);
+  return d.exists ? (d.size ?? 0) : 0;
 }
 
 export function cacheSizeBytes(): number {
   const d = root();
   return d.exists ? (d.size ?? 0) : 0;
+}
+
+export type CacheBreakdown = {
+  totalBytes: number;
+  regionsBytes: number;
+  otherBytes: number;
+  bySource: Record<string, number>;
+};
+
+/** Aufschlüsselung des lokalen Kachel-Caches in gespeicherte Gebiete vs. Ansicht-Cache. */
+export function cacheBreakdown(regions: OfflineRegionSpec[]): CacheBreakdown {
+  const d = root();
+  const totalBytes = d.exists ? (d.size ?? 0) : 0;
+  const bySource: Record<string, number> = {};
+  if (d.exists) {
+    try {
+      for (const entry of d.list()) {
+        if (entry instanceof Directory) bySource[entry.name] = entry.size ?? 0;
+      }
+    } catch {}
+  }
+
+  // Deduplizierte Größe der gespeicherten Gebiete (ohne Doppelzählung bei Überlappung)
+  let regionsBytes = 0;
+  const seen = new Set<string>();
+  for (const r of regions) {
+    const srcDir = new Directory(d, r.source_id);
+    if (!srcDir.exists) continue;
+    const count = countTilesInBounds(r, r.min_zoom, r.max_zoom);
+    if (count > MAX_INSPECT_TILES) continue;
+    for (let z = r.min_zoom; z <= r.max_zoom; z++) {
+      const zDir = new Directory(srcDir, String(z));
+      if (!zDir.exists) continue;
+      const { x0, x1, y0, y1 } = tileRangeForZoom(r, z);
+      for (let x = x0; x <= x1; x++) {
+        const xDir = new Directory(zDir, String(x));
+        if (!xDir.exists) continue;
+        for (let y = y0; y <= y1; y++) {
+          const key = `${r.source_id}/${z}/${x}/${y}`;
+          if (seen.has(key)) continue;
+          const f = new File(xDir, `${y}.img`);
+          if (f.exists) {
+            const sz = f.size ?? 0;
+            if (sz > 0) {
+              seen.add(key);
+              regionsBytes += sz;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  regionsBytes = Math.min(totalBytes, regionsBytes);
+  return {
+    totalBytes,
+    regionsBytes,
+    otherBytes: Math.max(0, totalBytes - regionsBytes),
+    bySource,
+  };
 }
 
 export function clearTileCache() {

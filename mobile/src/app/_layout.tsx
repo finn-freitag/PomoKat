@@ -55,6 +55,7 @@ export default function RootLayout() {
                 headerBackButtonDisplayMode: 'minimal',
               }}>
               <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+              <Stack.Screen name="offline-maps" options={{ title: 'Offline-Karten' }} />
             </Stack>
           </ToastProvider>
         )}

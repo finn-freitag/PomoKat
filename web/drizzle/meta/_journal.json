@@ -43,6 +43,13 @@
       "when": 1796840645535,
       "tag": "0005_features2_determinations_tasks",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796865046473,
+      "tag": "0006_instance_settings",
+      "breakpoints": true
     }
   ]
 }

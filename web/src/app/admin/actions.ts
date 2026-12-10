@@ -1,12 +1,16 @@
 'use server';
 
 import { sql } from 'drizzle-orm';
+import { revalidatePath } from 'next/cache';
 
 import { isUuid } from '@pomokat/shared';
 import { requireUser } from '@/lib/auth/current';
 import { db } from '@/lib/db';
-import { adminEmail } from '@/lib/email/messages';
-import { mailCtx, mailEnabled, renderMailPreview, sendMail } from '@/lib/mail';
+import { MAX_EMAIL_TEMPLATE_LEN, normalizeEmailTemplatePart, type EmailTemplateSettings } from '@/lib/email/defaults';
+import { adminEmail, verifyEmail } from '@/lib/email/messages';
+import { saveEmailTemplateSettings } from '@/lib/email/settings';
+import { env } from '@/lib/env';
+import { getMailCtx, mailCtx, mailEnabled, renderMailPreview, sendMail } from '@/lib/mail';
 
 type Msg = { subject: string; body: string };
 type Recipient = { id: string; email: string; display_name: string; username: string };
@@ -27,11 +31,48 @@ function check(m: Msg): string | null {
 
 const clean = (m: Msg): Msg => ({ subject: String(m.subject ?? '').trim(), body: String(m.body ?? '').trim() });
 
+export type TemplateSaveResult = { ok: true; settings: EmailTemplateSettings } | { ok: false; error: string };
+export type TemplatePreviewResult = { ok: true; html: string; subject: string } | { ok: false; error: string };
+
+/** Speichert Anrede und Grußformel für alle automatischen und manuellen E-Mails. */
+export async function saveEmailTemplate(input: EmailTemplateSettings): Promise<TemplateSaveResult> {
+  await requireAdmin();
+  try {
+    const settings = await saveEmailTemplateSettings(input);
+    revalidatePath('/admin');
+    return { ok: true, settings };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : 'E-Mail-Vorlage konnte nicht gespeichert werden.' };
+  }
+}
+
+/** Vorschau eines Entwurfs für Anrede und Grußformel anhand einer Beispiel-Willkommensmail. */
+export async function previewEmailTemplate(input: EmailTemplateSettings): Promise<TemplatePreviewResult> {
+  const me = await requireAdmin();
+  const greeting = normalizeEmailTemplatePart(input.greeting);
+  const closing = normalizeEmailTemplatePart(input.closing);
+  if (greeting.length > MAX_EMAIL_TEMPLATE_LEN) {
+    return { ok: false, error: `Die Anrede ist zu lang (max. ${MAX_EMAIL_TEMPLATE_LEN} Zeichen).` };
+  }
+  if (closing.length > MAX_EMAIL_TEMPLATE_LEN) {
+    return { ok: false, error: `Die Grußformel ist zu lang (max. ${MAX_EMAIL_TEMPLATE_LEN} Zeichen).` };
+  }
+  const r = renderMailPreview(
+    verifyEmail(me, `${env.baseUrl}/verify/beispiel`, {
+      ...mailCtx(),
+      greetingTemplate: greeting,
+      closingTemplate: closing,
+    }),
+  );
+  return { ok: true, html: r.html, subject: r.subject };
+}
+
 /** Vorschau der Nachricht, wie sie bei der angemeldeten Person ankäme. */
 export async function previewAdminMail(m: Msg): Promise<{ html: string; subject: string }> {
   const me = await requireAdmin();
   const msg = clean(m);
-  const r = renderMailPreview(adminEmail(me, { subject: msg.subject || '(ohne Betreff)', body: msg.body || '_Noch kein Text._' }, mailCtx()));
+  const ctx = await getMailCtx();
+  const r = renderMailPreview(adminEmail(me, { subject: msg.subject || '(ohne Betreff)', body: msg.body || '_Noch kein Text._' }, ctx));
   return { html: r.html, subject: r.subject };
 }
 
@@ -60,11 +101,12 @@ export async function sendAdminMail(m: Msg, target: 'all' | 'selected' | 'me', i
       sql`SELECT id, email, display_name, username FROM users WHERE disabled_at IS NULL AND id IN (${sql.join(valid.map((i) => sql`${i}`), sql`, `)}) ORDER BY created_at`,
     );
   }
+  const ctx = await getMailCtx();
   let sent = 0;
   const failed: string[] = [];
   for (const r of recipients) {
     try {
-      await sendMail(r.email, adminEmail(r, msg, mailCtx()));
+      await sendMail(r.email, adminEmail(r, msg, ctx));
       sent++;
     } catch (e) {
       console.warn('[PomoKat] Admin-Mail fehlgeschlagen an', r.username, e);

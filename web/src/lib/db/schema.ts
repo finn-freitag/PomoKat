@@ -122,6 +122,13 @@ export const maintenanceRuns = pgTable('maintenance_runs', {
   done_at: timestamp('done_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** Instanzweite Einstellungen aus der Admin-Konsole (Schlüssel-Wert). */
+export const instanceSettings = pgTable('instance_settings', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+  updated_at: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 // ───────────────────────── Fachdaten ─────────────────────────
 
 export const meadows = pgTable(

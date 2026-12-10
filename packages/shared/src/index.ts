@@ -4,6 +4,7 @@ export * from './determination';
 export * from './export';
 export * from './filters';
 export * from './geo';
+export * from './offlineMaps';
 export * from './pollination';
 export * from './ids';
 export * from './profile';

@@ -3,7 +3,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { db, sqlClient } from '@/lib/db';
 import { isPhotoPublic, publicMeadowByShortId, publicTreeByShortId } from '@/lib/data/public';
-import { plaqueText, wrapFit } from '@/lib/plaques';
+import { layoutPlaque, parsePlaqueFields, plaqueLines, wrapFit, type Plaque, type PlaqueOptions } from '@/lib/plaques';
 import { ch, makeUser, push, resetDb, share, uuid } from './helpers';
 
 beforeEach(resetDb);
@@ -94,22 +94,62 @@ describe('Profilbild des Baums', () => {
 });
 
 describe('Plaketten', () => {
-  const o = { baseUrl: 'https://pk.example', title: 'PomoKat', layout: 'sheet', showLabel: true } as const;
+  const o = { baseUrl: 'https://pk.example', title: 'PomoKat', layout: 'sheet' } as const;
+  const text = (p: Plaque, opts: PlaqueOptions = o) => plaqueLines(p, opts).lines.map((l) => `${l.field}:${l.text}`);
+  const tree: Plaque = { kind: 'tree', shortId: 'abcde', headline: 'Boskoop', label: '3', meadow: 'Mühlbach', species: 'Apfel', plantingYear: 1950, plantingEstimated: true, sponsor: 'Familie Müller', ripeningMonth: 10 };
   it('Baum: Sorte groß, Nummer und Fläche klein, Kurz-URL', () => {
-    const t = plaqueText({ kind: 'tree', shortId: 'abcde', headline: 'Boskoop', label: '3', meadow: 'Mühlbach' }, o);
-    expect(t.headline).toBe('Boskoop');
-    expect(t.small).toBe('Baum 3 · Mühlbach');
-    expect(t.url).toBe('pk.example/b/abcde');
+    expect(text(tree)).toEqual(['title:PomoKat', 'hint:Mehr zum Baum:', 'hint:QR-Code scannen', 'species:Apfel', 'headline:Boskoop', 'label:Baum 3', 'meadow:Mühlbach', 'url:pk.example/b/abcde']);
   });
   it('Baum ohne Sorte: „Baum <Nummer>“ groß, ohne Doppelung', () => {
-    const t = plaqueText({ kind: 'tree', shortId: 'abcde', headline: null, label: '3', meadow: 'Mühlbach' }, o);
-    expect(t.headline).toBe('Baum 3');
-    expect(t.small).toBe('Mühlbach');
+    const t = text({ ...tree, headline: null });
+    expect(t).toContain('headline:Baum 3');
+    expect(t).not.toContain('label:Baum 3');
   });
-  it('Wiese: Name groß, URL /w/', () => {
-    const t = plaqueText({ kind: 'meadow', shortId: 'xyz234', headline: 'Mühlbachwiese', label: null, meadow: null }, o);
-    expect(t.headline).toBe('Mühlbachwiese');
-    expect(t.url).toBe('pk.example/w/xyz234');
+  it('Feldauswahl: ohne QR kein Scan-Hinweis, Zusatzangaben und eigener Text', () => {
+    const fields = parsePlaqueFields('headline,hint,ripening,planted,sponsor,note,shortId');
+    expect(plaqueLines(tree, { ...o, fields, note: 'OGV Musterdorf' })).toEqual({
+      qr: false,
+      lines: [
+        { field: 'headline', role: 'headline', text: 'Boskoop' },
+        { field: 'ripening', role: 'detail', text: 'Reife: Oktober' },
+        { field: 'planted', role: 'detail', text: 'Gepflanzt ca. 1950' },
+        { field: 'sponsor', role: 'detail', text: 'Pate: Familie Müller' },
+        { field: 'note', role: 'note', text: 'OGV Musterdorf' },
+        { field: 'shortId', role: 'id', text: 'ID abcde' },
+      ],
+    });
+  });
+  it('alter Parameter label=0 blendet Nummer und Fläche aus', () => {
+    const f = parsePlaqueFields(null, '0');
+    expect(f).toContain('qr');
+    expect(f).not.toContain('label');
+    expect(f).not.toContain('meadow');
+  });
+  it('Wiese: Name groß, Statistik, URL /w/', () => {
+    const t = text({ kind: 'meadow', shortId: 'xyz234', headline: 'Mühlbachwiese', label: null, meadow: null, treeCount: 42, varietyCount: 1 });
+    expect(t).toContain('headline:Mühlbachwiese');
+    expect(t).toContain('stats:42 Bäume · 1 Sorte');
+    expect(t).toContain('url:pk.example/w/xyz234');
+  });
+  it('Layout: ohne QR-Code breiter, zentriert und größere Hauptzeile', () => {
+    const measure = (s: string, size: number) => s.length * size * 0.6;
+    const withQr = layoutPlaque(tree, o, measure);
+    const noQr = layoutPlaque(tree, { ...o, fields: parsePlaqueFields('headline,label') }, measure);
+    const head = (l: typeof withQr) => l.texts.find((t) => t.text.startsWith('Boskoop'))!;
+    expect(withQr.qr).not.toBeNull();
+    expect(noQr.qr).toBeNull();
+    expect(head(noQr).align).toBe('center');
+    expect(head(noQr).size).toBeGreaterThan(head(withQr).size);
+    // alles bleibt innerhalb der Plakette
+    for (const t of [...withQr.texts, ...noQr.texts]) expect(t.y).toBeLessThan(55 - 3);
+  });
+  it('viele Angaben: Schrift wird kleiner, passt aber noch', () => {
+    const measure = (s: string, size: number) => s.length * size * 0.6;
+    const all = layoutPlaque(tree, { ...o, fields: parsePlaqueFields('qr,title,hint,species,headline,label,meadow,ripening,planted,sponsor,note,shortId,url'), note: 'Gepflegt vom Obst- und Gartenbauverein' }, measure);
+    const last = all.texts[all.texts.length - 1];
+    expect(last.y).toBeLessThanOrEqual(55 - 4 + 0.01);
+    const ys = all.texts.map((t) => t.y).sort((a, b) => a - b);
+    for (let i = 1; i < ys.length; i++) expect(ys[i]).toBeGreaterThan(ys[i - 1]);
   });
   it('lange Sortennamen werden umbrochen statt winzig gesetzt', () => {
     const measure = (s: string, size: number) => s.length * size * 0.6;

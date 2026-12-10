@@ -3,6 +3,8 @@ import 'server-only';
 import nodemailer from 'nodemailer';
 
 import { LOGO_CID, LOGO_PNG_BASE64 } from './email/logo';
+import type { EmailCtx } from './email/messages';
+import { getEmailTemplateSettings } from './email/settings';
 import { renderEmail, type EmailContent, type RenderedEmail } from './email/template';
 import { env } from './env';
 
@@ -12,7 +14,18 @@ export const mailEnabled = () => !!env.smtp;
 let transport: ReturnType<typeof nodemailer.createTransport> | null = null;
 
 const brand = (logoSrc: string) => ({ instanceName: env.instanceName, baseUrl: env.baseUrl, logoSrc });
-export const mailCtx = () => ({ instanceName: env.instanceName, baseUrl: env.baseUrl });
+export const mailCtx = (): EmailCtx => ({ instanceName: env.instanceName, baseUrl: env.baseUrl });
+
+/** E-Mail-Kontext inkl. gespeicherter Anrede und Grußformel aus den Instanzeinstellungen. */
+export async function getMailCtx(): Promise<EmailCtx> {
+  const { greeting, closing } = await getEmailTemplateSettings();
+  return {
+    instanceName: env.instanceName,
+    baseUrl: env.baseUrl,
+    greetingTemplate: greeting,
+    closingTemplate: closing,
+  };
+}
 
 /** HTML und Text einer Mail; das Logo als eingebettetes Bild (cid:). */
 export function renderMail(c: EmailContent): RenderedEmail {

@@ -1,4 +1,4 @@
-import { Marked } from 'marked';
+import { Marked, type Token, type Tokens } from 'marked';
 
 /**
  * HTML-E-Mail-Vorlage der PomoKat-Cloud (reine Funktionen, ohne Versand).
@@ -22,8 +22,11 @@ export type EmailContent = {
   /** Vorschauzeile, die viele Postfächer neben dem Betreff zeigen */
   preheader: string;
   heading: string;
+  /** Anrede (Markdown, Platzhalter bereits ersetzt). Leer/Whitespace → Abschnitt entfällt. */
   greeting?: string;
   blocks: EmailBlock[];
+  /** Grußformel (Markdown, Platzhalter bereits ersetzt). `undefined` → Standard, leer/Whitespace → entfällt. */
+  closing?: string;
   /** Fußzeile: warum die Person diese Mail bekommt */
   reason: string;
 };
@@ -85,9 +88,49 @@ function blockText(b: EmailBlock): string {
   }
 }
 
+/** Entfernt den unteren Abstand des letzten Block-Elements, damit Container den Abstand sauber steuern. */
+function trimLastBlockMargin(html: string): string {
+  const s = html.trim();
+  const closeMatch = s.match(/<\/(p|h1|h2|h3|ul|ol|blockquote|table)>$/);
+  if (!closeMatch) return s;
+  const tag = closeMatch[1];
+  const re = new RegExp(`<(\\/?)${tag}(?=[\\s>])`, 'g');
+  let depth = 0;
+  let start = -1;
+  const matches = [...s.matchAll(re)];
+  for (let i = matches.length - 1; i >= 0; i--) {
+    const m = matches[i];
+    if (m[1] === '/') depth++;
+    else {
+      depth--;
+      if (depth === 0) {
+        start = m.index!;
+        break;
+      }
+    }
+  }
+  if (start === -1) return s;
+  const endTag = s.indexOf('>', start);
+  if (endTag === -1) return s;
+  const openTag = s.slice(start, endTag + 1).replace(/margin:(\d+(?:px)?)\s+0\s+\d+(?:px)?;/, (_, top: string) => `margin:${top} 0 0;`);
+  return s.slice(0, start) + openTag + s.slice(endTag + 1);
+}
+
 export function renderEmail(c: EmailContent, brand: EmailBrand): RenderedEmail {
   const name = escapeHtml(brand.instanceName);
   const site = host(brand.baseUrl);
+  const greetingSrc = c.greeting?.trim() ?? '';
+  const greetingHtml = greetingSrc
+    ? `<div style="margin:0 0 16px;font-size:16px;line-height:1.6;color:${C.text};">${trimLastBlockMargin(markdownToEmailHtml(greetingSrc))}</div>`
+    : '';
+  const greetingText = greetingSrc ? markdownToPlainText(greetingSrc) : '';
+
+  const closingSrc = (c.closing === undefined ? `Viele Grüße\n${brand.instanceName}` : c.closing).trim();
+  const closingHtml = closingSrc
+    ? `<div style="margin:24px 0 0;font-size:16px;line-height:1.6;color:${C.text};">${trimLastBlockMargin(markdownToEmailHtml(closingSrc))}</div>`
+    : '';
+  const closingText = closingSrc ? markdownToPlainText(closingSrc) : '';
+
   const html = `<!DOCTYPE html>
 <html lang="de" xmlns="http://www.w3.org/1999/xhtml">
 <head>
@@ -115,9 +158,9 @@ export function renderEmail(c: EmailContent, brand: EmailBrand): RenderedEmail {
     </td></tr>
     <tr><td class="pk-card" style="background:${C.card};border:1px solid ${C.border};border-top:5px solid ${C.primary};border-radius:16px;padding:32px 36px;font-family:${FONT};">
       <h1 style="margin:0 0 16px;font-size:24px;line-height:1.25;font-weight:800;color:${C.text};">${escapeHtml(c.heading)}</h1>
-      ${c.greeting ? `<p style="margin:0 0 16px;font-size:16px;line-height:1.6;color:${C.text};">${escapeHtml(c.greeting)}</p>` : ''}
+      ${greetingHtml}
       ${c.blocks.map(blockHtml).join('\n      ')}
-      <p style="margin:24px 0 0;font-size:16px;line-height:1.6;color:${C.text};">Viele Grüße<br>${name}</p>
+      ${closingHtml}
     </td></tr>
     <tr><td style="padding:20px 8px 0;font-family:${FONT};font-size:12px;line-height:1.6;color:${C.muted};text-align:center;">
       ${escapeHtml(c.reason)}<br>
@@ -133,11 +176,9 @@ export function renderEmail(c: EmailContent, brand: EmailBrand): RenderedEmail {
     c.heading,
     '='.repeat(Math.min(60, c.heading.length)),
     '',
-    ...(c.greeting ? [c.greeting, ''] : []),
+    ...(greetingText ? [greetingText, ''] : []),
     ...c.blocks.flatMap((b) => [blockText(b), '']),
-    'Viele Grüße',
-    brand.instanceName,
-    '',
+    ...(closingText ? [closingText, ''] : []),
     '--',
     c.reason,
     site,
@@ -146,14 +187,22 @@ export function renderEmail(c: EmailContent, brand: EmailBrand): RenderedEmail {
   return { subject: c.subject, html, text };
 }
 
-// ───────────────────────── Markdown für Admin-Nachrichten ─────────────────────────
+// ───────────────────────── Markdown & Platzhalter ─────────────────────────
 
-/** Markdown → E-Mail-HTML mit Inline-Styles. Rohes HTML im Text wird nicht übernommen. */
+const SAFE_LINK_RE = /^(https?:|mailto:)/i;
+
+/** Markdown → E-Mail-HTML mit Inline-Styles. Rohes HTML und unsichere Link-Schemata werden nicht übernommen. */
 const md = new Marked({
   gfm: true,
   breaks: true,
   renderer: {
     html: ({ text }) => escapeHtml(text),
+    link({ href, title, tokens }) {
+      const label = this.parser.parseInline(tokens);
+      if (!href || !SAFE_LINK_RE.test(href.trim())) return label;
+      const t = title ? ` title="${escapeHtml(title)}"` : '';
+      return `<a href="${escapeHtml(href.trim())}"${t}>${label}</a>`;
+    },
   },
 });
 
@@ -179,7 +228,111 @@ export function markdownToEmailHtml(src: string): string {
   return html.replace(/<(p|h1|h2|h3|ul|ol|li|blockquote|a|code|hr|table|th|td)(\s[^>]*)?>/g, (_m, tag: string, attrs = '') => `<${tag} style="${STYLE[tag]}"${attrs}>`);
 }
 
-/** Platzhalter in Admin-Nachrichten: {name} = Anzeigename, {username} = Username. */
-export function fillPlaceholders(s: string, u: { display_name: string; username: string }) {
-  return s.replace(/\{name\}/g, u.display_name).replace(/\{username\}/g, u.username);
+function renderPlainInline(tokens: Token[]): string {
+  let out = '';
+  for (const t of tokens) {
+    switch (t.type) {
+      case 'strong':
+      case 'em':
+      case 'del':
+        out += renderPlainInline(t.tokens ?? []);
+        break;
+      case 'codespan':
+      case 'escape':
+      case 'html':
+        out += t.text;
+        break;
+      case 'br':
+        out += '\n';
+        break;
+      case 'link': {
+        const label = t.tokens ? renderPlainInline(t.tokens) : t.text;
+        const href = t.href?.trim() ?? '';
+        out += href && label !== href && SAFE_LINK_RE.test(href) ? `${label} (${href})` : label;
+        break;
+      }
+      case 'image':
+        out += t.text || t.title || '';
+        break;
+      case 'text':
+        out += 'tokens' in t && t.tokens ? renderPlainInline(t.tokens) : t.text;
+        break;
+      default:
+        out += 'raw' in t && typeof t.raw === 'string' ? t.raw : '';
+        break;
+    }
+  }
+  return out;
+}
+
+function renderPlainBlocks(tokens: Token[]): string {
+  const parts: string[] = [];
+  for (const t of tokens) {
+    switch (t.type) {
+      case 'space':
+        break;
+      case 'paragraph':
+      case 'heading':
+        parts.push(renderPlainInline(t.tokens ?? []));
+        break;
+      case 'blockquote':
+        parts.push(
+          renderPlainBlocks(t.tokens ?? [])
+            .split('\n')
+            .map((l) => (l ? `> ${l}` : '>'))
+            .join('\n'),
+        );
+        break;
+      case 'list': {
+        const list = t as Tokens.List;
+        parts.push(
+          list.items
+            .map((item: Tokens.ListItem, idx: number) => {
+              const bullet = list.ordered ? `${(typeof list.start === 'number' ? list.start : 1) + idx}. ` : '  • ';
+              return `${bullet}${renderPlainBlocks(item.tokens ?? [])}`;
+            })
+            .join('\n'),
+        );
+        break;
+      }
+      case 'code':
+        parts.push(t.text);
+        break;
+      case 'hr':
+        parts.push('---');
+        break;
+      case 'table': {
+        const tbl = t as Tokens.Table;
+        const head = tbl.header.map((c: Tokens.TableCell) => renderPlainInline(c.tokens ?? [])).join(' | ');
+        const rows = tbl.rows.map((r: Tokens.TableCell[]) => r.map((c: Tokens.TableCell) => renderPlainInline(c.tokens ?? [])).join(' | '));
+        parts.push([head, ...rows].join('\n'));
+        break;
+      }
+      case 'html':
+        parts.push(t.text.trim());
+        break;
+      case 'text':
+        parts.push('tokens' in t && t.tokens ? renderPlainInline(t.tokens) : t.text);
+        break;
+      default:
+        if ('raw' in t && typeof t.raw === 'string' && t.raw.trim()) parts.push(t.raw.trim());
+        break;
+    }
+  }
+  return parts.filter(Boolean).join('\n\n');
+}
+
+/** Markdown → saubere Textfassung für multipart/alternative (ohne HTML-Markup). */
+export function markdownToPlainText(src: string): string {
+  return renderPlainBlocks(md.lexer(src)).trim();
+}
+
+/** Platzhalter in E-Mail-Texten und Vorlagen: {name} = Anzeigename, {username} = Benutzername, {instance} = Instanzname. */
+export function fillPlaceholders(s: string, u: { display_name: string; username: string }, extra?: { instanceName?: string }): string {
+  return s.replace(/\{(name|username|instance)\}/g, (match, key: string) => {
+    if (key === 'name') return u.display_name;
+    if (key === 'username') return u.username;
+    if (key === 'instance' && extra?.instanceName !== undefined) return extra.instanceName;
+    return match;
+  });
 }

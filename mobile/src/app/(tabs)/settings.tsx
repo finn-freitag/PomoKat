@@ -1,16 +1,16 @@
 import Constants from 'expo-constants';
-import { router } from 'expo-router';
-import { useRef, useState } from 'react';
+import { router, useIsFocused } from 'expo-router';
+import { useState } from 'react';
 import { Alert, Platform, Pressable, View } from 'react-native';
 
 import { CloudSection } from '@/components/CloudSection';
 import { Button, Card, Field, Icon, Input, KeyValue, Row, Screen, SectionTitle, T, Toggle } from '@/components/ui';
-import { getSettings, getStats, listTreeSummaries, setSetting, type Settings } from '@/db/repo';
+import { clearOfflineRegions, getSettings, getStats, listOfflineRegions, listTreeSummaries, setSetting, type Settings } from '@/db/repo';
 import { speciesDef } from '@/domain/constants';
 import { useData } from '@/lib/store';
-import { cacheSizeBytes, clearTileCache, downloadArea, tilesInBounds, type Bounds } from '@/map/tileCache';
+import { cacheSizeBytes, clearTileCache } from '@/map/tileCache';
 import { resolveTileSource, TILE_SOURCES } from '@/map/tileSources';
-import { filterTrees, isValidTileTemplate, speciesCounts } from '@pomokat/shared';
+import { filterTrees, formatBytes, isRegionComplete, isValidTileTemplate, speciesCounts } from '@pomokat/shared';
 import { exportBackup, exportCSV, exportGeoJSON, exportGPX, exportGraftCSV, exportKML } from '@/services/export';
 import { getQueueState, type QueueState } from '@/services/uploadQueue';
 import { colors, font, radius, space } from '@/theme';
@@ -29,19 +29,19 @@ export default function SettingsScreen() {
   return <SettingsForm s={settings} />;
 }
 
-const cacheMbNow = () => cacheSizeBytes() / 1024 / 1024;
-
 function SettingsForm({ s }: { s: Settings }) {
+  const focused = useIsFocused();
   const { data: stats } = useData(getStats);
   const { data: allTrees = [] } = useData(() => listTreeSummaries());
+  const { data: offlineRegions = [] } = useData(listOfflineRegions);
   const bySpecies = speciesCounts(filterTrees(allTrees, {}));
   const { data: queue } = useData(getQueueState);
   const [name, setName] = useState(s.userName);
   const [customUrl, setCustomUrl] = useState(s.customTileUrl);
-  const [dl, setDl] = useState<{ done: number; total: number } | null>(null);
-  const [cacheMb, setCacheMb] = useState(cacheMbNow);
-  const cancelDl = useRef(false);
+  const { data: cacheBytes = 0, reload: reloadCache } = useData(async () => (Platform.OS === 'web' ? 0 : cacheSizeBytes()), [focused]);
   const source = resolveTileSource(s.tileSource, s.customTileUrl);
+
+  const completeRegions = offlineRegions.filter(isRegionComplete).length;
 
   /** Eigene Kachel-URL nur übernehmen, wenn sie gültig ist (https, {z}/{x}/{y}) – sonst bleibt die Karte schwarz. */
   function saveCustomUrl() {
@@ -53,36 +53,6 @@ function SettingsForm({ s }: { s: Settings }) {
       return;
     }
     setSetting('customTileUrl', url);
-  }
-
-  async function downloadCurrentArea() {
-    let bounds: Bounds | null = null;
-    try {
-      bounds = JSON.parse(s.lastMapView).bounds ?? null;
-    } catch {}
-    if (!bounds) {
-      Alert.alert('Offline-Karte', 'Bitte zuerst auf der Karte den gewünschten Ausschnitt anzeigen.');
-      return;
-    }
-    const count = tilesInBounds(bounds, 14, Math.min(20, source.maxNativeZoom)).length;
-    if (count > 6000) {
-      Alert.alert('Ausschnitt zu groß', `Das wären ${count} Kacheln. Bitte auf der Karte weiter hineinzoomen (etwa auf die Größe einer Gemarkung).`);
-      return;
-    }
-    Alert.alert('Offline-Karte laden', `Aktueller Kartenausschnitt, Zoom 14–${Math.min(20, source.maxNativeZoom)}: ${count} Kacheln (ca. ${Math.round(count * 0.03)} MB). Am besten im WLAN.`, [
-      { text: 'Abbrechen', style: 'cancel' },
-      {
-        text: 'Laden',
-        onPress: async () => {
-          cancelDl.current = false;
-          setDl({ done: 0, total: count });
-          const r = await downloadArea(source, bounds!, 14, 20, (done, total) => setDl({ done, total }), () => cancelDl.current);
-          setDl(null);
-          setCacheMb(cacheMbNow());
-          Alert.alert('Offline-Karte', cancelDl.current ? 'Abgebrochen.' : `${r.ok} Kacheln gespeichert${r.failed ? `, ${r.failed} fehlgeschlagen` : ''}.`);
-        },
-      },
-    ]);
   }
 
   return (
@@ -137,39 +107,38 @@ function SettingsForm({ s }: { s: Settings }) {
           <SectionTitle>Offline-Karten</SectionTitle>
           <Card>
             <T muted size={font.small}>
-              Angesehene Kacheln werden automatisch gespeichert. Für Flächen ohne Netz kannst du den aktuellen Kartenausschnitt vorab laden.
+              Wähle gezielt Flächen oder Ausschnitte zum Vorab-Download und behalte den Überblick über deine gespeicherten Gebiete.
             </T>
-            <KeyValue k="Speicher belegt" v={`${cacheMb.toFixed(1)} MB`} />
-            {dl ? (
-              <>
-                <T bold>
-                  Lade Kacheln … {dl.done} / {dl.total}
-                </T>
-                <View style={{ height: 12, backgroundColor: colors.surfaceAlt, borderRadius: 6, overflow: 'hidden' }}>
-                  <View style={{ height: '100%', width: `${dl.total ? (dl.done / dl.total) * 100 : 0}%`, backgroundColor: colors.primary }} />
-                </View>
-                <Button title="Abbrechen" variant="secondary" onPress={() => (cancelDl.current = true)} />
-              </>
-            ) : source.allowBulkDownload ? (
-              <Button title="Aktuellen Ausschnitt offline speichern" icon="download" onPress={downloadCurrentArea} />
-            ) : (
+            <KeyValue
+              k="Gespeicherte Gebiete"
+              v={
+                offlineRegions.length
+                  ? `${offlineRegions.length}${completeRegions < offlineRegions.length ? ` (${completeRegions} vollständig)` : ''}`
+                  : 'Keine'
+              }
+            />
+            <KeyValue k="Speicher belegt" v={formatBytes(cacheBytes)} />
+            {!source.allowBulkDownload ? (
               <T size={font.small} style={{ color: colors.warn }}>
-                Die Quelle „{source.name}“ erlaubt keinen Massen-Download. Für Offline-Gebiete eine amtliche DOP-Quelle wählen – angesehene Kacheln bleiben trotzdem im Cache.
+                „{source.name}“ erlaubt keinen Gebiets-Download. Im Offline-Manager kannst du direkt auf eine amtliche DOP-Quelle wechseln.
               </T>
-            )}
+            ) : null}
+            <Button title="Offline-Gebiete verwalten" icon="map-check-outline" onPress={() => router.push('/offline-maps')} />
             <Button
               title="Karten-Cache leeren"
               icon="delete-sweep-outline"
               variant="danger"
+              disabled={cacheBytes === 0 && offlineRegions.length === 0}
               onPress={() =>
-                Alert.alert('Cache leeren?', 'Offline gespeicherte Kartenkacheln werden gelöscht.', [
+                Alert.alert('Cache leeren?', 'Alle offline gespeicherten Kartenkacheln und Gebiete werden gelöscht.', [
                   { text: 'Abbrechen', style: 'cancel' },
                   {
                     text: 'Leeren',
                     style: 'destructive',
-                    onPress: () => {
+                    onPress: async () => {
                       clearTileCache();
-                      setCacheMb(0);
+                      await clearOfflineRegions();
+                      reloadCache();
                     },
                   },
                 ])
