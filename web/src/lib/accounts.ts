@@ -289,22 +289,6 @@ export async function resendVerificationMail(identifier: string) {
   await sendVerificationMail(u);
 }
 
-/**
- * Bestätigungsmail erneut senden. Antwortet nach außen immer gleich (keine
- * Auskunft, ob ein Konto existiert); verschickt nur für bestehende, nicht
- * gesperrte Konten mit noch unbestätigter Adresse. Ältere offene Links verfallen.
- */
-export async function resendVerificationMail(identifier: string) {
-  const id = identifier.trim().toLowerCase();
-  if (!id || id.length > MAX_IDENTIFIER) return;
-  const [u] = await db.select().from(users).where(id.includes('@') ? eq(users.email, id) : eq(users.username, id)).limit(1);
-  if (!u || u.disabled_at || u.email_verified_at) return;
-  const rl = rateLimit(`mail:user:${u.id}`, LIMITS.mailPerUser.limit, LIMITS.mailPerUser.windowMs);
-  if (!rl.ok) return;
-  await db.delete(emailTokens).where(and(eq(emailTokens.user_id, u.id), eq(emailTokens.purpose, 'verify'), eq(emailTokens.email, u.email)));
-  await sendVerificationMail(u);
-}
-
 export async function sendResetMail(identifier: string) {
   const id = identifier.trim().toLowerCase();
   if (!id || id.length > MAX_IDENTIFIER) return;
