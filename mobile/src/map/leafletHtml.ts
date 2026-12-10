@@ -56,9 +56,13 @@ const MAP_SCRIPT = String.raw`
   }
 
   // ── Daten-Layer ──
+  // Offline-Gebiete unterhalb der Wiesen und Bäume, rein visuell (nicht klickbar)
+  map.createPane('offlineRegions').style.zIndex = 350;
+  map.getPane('offlineRegions').style.pointerEvents = 'none';
   // Wiesen-Beschriftungen unterhalb der Baum-Marker, damit nichts verdeckt wird
   map.createPane('meadowLabels').style.zIndex = 450;
   map.getPane('meadowLabels').style.pointerEvents = 'none';
+  var offlineLayer = L.layerGroup().addTo(map);
   var meadowLayer = L.layerGroup().addTo(map);
   var treeLayer = L.layerGroup().addTo(map);
   var userLayer = L.layerGroup().addTo(map);
@@ -123,6 +127,37 @@ const MAP_SCRIPT = String.raw`
     if (emit) send({ type: 'draw', points: draft });
   }
 
+  // ── Offline-Gebiete ──
+  function renderOfflineRegions(regions) {
+    offlineLayer.clearLayers();
+    (regions || []).forEach(function (r) {
+      if (!r || !r.bounds) return;
+      var b = r.bounds;
+      var stroke = r.complete ? '#2E7D32' : '#C77700';
+      var fill = r.complete ? '#4CAF50' : '#F59E0B';
+      L.rectangle([[b.south, b.west], [b.north, b.east]], {
+        pane: 'offlineRegions',
+        color: stroke,
+        weight: 2.5,
+        dashArray: '8 6',
+        fillColor: fill,
+        fillOpacity: 0.12,
+        opacity: 0.9,
+        interactive: false
+      }).addTo(offlineLayer);
+      if (r.name) {
+        var shortName = escapeHtml(String(r.name).slice(0, 24));
+        var badge = L.divIcon({
+          className: 'offline-badge-wrap',
+          html: '<div class="offline-badge' + (r.complete ? '' : ' incomplete') + '">' + shortName + '</div>',
+          iconSize: [0, 0],
+          iconAnchor: [-6, -6]
+        });
+        L.marker([b.north, b.west], { pane: 'offlineRegions', icon: badge, interactive: false, keyboard: false }).addTo(offlineLayer);
+      }
+    });
+  }
+
   // ── Eigene Position ──
   function renderUser(u) {
     userLayer.clearLayers();
@@ -140,6 +175,12 @@ const MAP_SCRIPT = String.raw`
     renderData();
   }
 
+  function emitView() {
+    var c = map.getCenter(), b = map.getBounds();
+    send({ type: 'view', lat: c.lat, lng: c.lng, zoom: map.getZoom(),
+      bounds: { north: b.getNorth(), south: b.getSouth(), east: b.getEast(), west: b.getWest() } });
+  }
+
   map.on('click', function (e) {
     if (mode === 'draw') { draft.push({ lat: e.latlng.lat, lng: e.latlng.lng }); renderDraft(true); }
   });
@@ -148,9 +189,7 @@ const MAP_SCRIPT = String.raw`
   });
   var zoomWas = map.getZoom();
   map.on('moveend', function () {
-    var c = map.getCenter(), b = map.getBounds();
-    send({ type: 'view', lat: c.lat, lng: c.lng, zoom: map.getZoom(),
-      bounds: { north: b.getNorth(), south: b.getSouth(), east: b.getEast(), west: b.getWest() } });
+    emitView();
     var z = map.getZoom();
     if ((zoomWas >= 15) !== (z >= 15)) renderData();
     zoomWas = z;
@@ -164,10 +203,12 @@ const MAP_SCRIPT = String.raw`
       case 'view': map.setView([msg.lat, msg.lng], msg.zoom || map.getZoom(), { animate: false }); break;
       case 'flyTo': map.flyTo([msg.lat, msg.lng], msg.zoom || Math.max(map.getZoom(), 18), { duration: 0.6 }); break;
       case 'data': lastData = msg; renderData(); break;
+      case 'offlineRegions': renderOfflineRegions(msg.regions); break;
       case 'fit': {
         var pts = msg.points.map(function (p) { return [p.lat, p.lng]; });
+        var pad = typeof msg.padding === 'number' ? msg.padding : 40;
         if (pts.length === 1) map.setView(pts[0], 19);
-        else if (pts.length > 1) map.fitBounds(pts, { padding: [40, 40], maxZoom: 19 });
+        else if (pts.length > 1) map.fitBounds(pts, { padding: [pad, pad], maxZoom: 19 });
         break;
       }
       case 'mode': setMode(msg.mode, msg.points); break;
@@ -183,6 +224,7 @@ const MAP_SCRIPT = String.raw`
   });
 
   send({ type: 'ready' });
+  emitView();
 })();
 `;
 
@@ -200,6 +242,9 @@ body { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color
 .vertex.first { background: ${colors.accent}; }
 .meadow-label { background: rgba(255,255,255,.88); border: none; box-shadow: none; font-weight: 700; font-size: 14px; color: #16130F; padding: 2px 8px; border-radius: 8px; }
 .meadow-label:before { display: none; }
+.offline-badge-wrap { background: transparent; border: none; pointer-events: none; }
+.offline-badge { display: inline-block; white-space: nowrap; background: rgba(31,63,19,.86); color: #fff; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 6px; border: 1px solid rgba(255,255,255,.45); box-shadow: 0 1px 3px rgba(0,0,0,.35); }
+.offline-badge.incomplete { background: rgba(138,90,0,.9); }
 .leaflet-control-attribution { font-size: 10px; background: rgba(255,255,255,.75) !important; }
 .crosshair { display: none; position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; z-index: 900; pointer-events: none; }
 .crosshair:before, .crosshair:after { content: ''; position: absolute; background: #fff; box-shadow: 0 0 0 2px ${colors.accent}; }

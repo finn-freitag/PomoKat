@@ -24,6 +24,7 @@ import type {
   GraftWithVariety,
   LogType,
   Meadow,
+  OfflineRegion,
   Photo,
   PhotoKind,
   TaskWithTarget,
@@ -104,6 +105,7 @@ export type Settings = {
   tileSource: string;
   customTileUrl: string;
   uploadWifiOnly: boolean;
+  showOfflineOverlay: boolean;
   cloudUrl: string;
   lastMapView: string; // JSON {lat,lng,zoom}
   // Cloud-Konto und Sync-Zustand (Tokens liegen in expo-secure-store)
@@ -123,6 +125,7 @@ const DEFAULT_SETTINGS: Settings = {
   tileSource: 'esri',
   customTileUrl: '',
   uploadWifiOnly: true,
+  showOfflineOverlay: false,
   cloudUrl: '',
   lastMapView: '',
   accountId: '',
@@ -900,4 +903,126 @@ export async function getStats() {
       (SELECT COUNT(*) FROM photos WHERE ${NOT_DELETED} AND upload_status = 'pending') AS pendingPhotos
   `);
   return r as { trees: number; gone: number; meadows: number; unknown: number; suspected: number; pendingPhotos: number };
+}
+
+// ───────────────────────── Offline-Kartengebiete (rein lokal) ─────────────────────────
+
+export type SaveOfflineRegionInput = {
+  id?: string;
+  name: string;
+  source_id: string;
+  source_name: string;
+  north: number;
+  south: number;
+  east: number;
+  west: number;
+  min_zoom: number;
+  max_zoom: number;
+  tile_count: number;
+  cached_count: number;
+  bytes: number;
+  meadow_id?: string | null;
+};
+
+export async function listOfflineRegions(): Promise<OfflineRegion[]> {
+  const db = await getDb();
+  return db.getAllAsync<OfflineRegion>('SELECT * FROM offline_regions ORDER BY updated_at DESC, created_at DESC');
+}
+
+export async function getOfflineRegion(id: string): Promise<OfflineRegion | null> {
+  const db = await getDb();
+  return db.getFirstAsync<OfflineRegion>('SELECT * FROM offline_regions WHERE id = ?', [id]);
+}
+
+export async function saveOfflineRegion(input: SaveOfflineRegionInput): Promise<string> {
+  const db = await getDb();
+  const ts = now();
+  const existing = input.id ? await getOfflineRegion(input.id) : null;
+  if (existing) {
+    await db.runAsync(
+      `UPDATE offline_regions
+       SET name = ?, source_id = ?, source_name = ?, north = ?, south = ?, east = ?, west = ?,
+           min_zoom = ?, max_zoom = ?, tile_count = ?, cached_count = ?, bytes = ?, meadow_id = ?, updated_at = ?
+       WHERE id = ?`,
+      [
+        input.name.trim() || existing.name,
+        input.source_id,
+        input.source_name,
+        input.north,
+        input.south,
+        input.east,
+        input.west,
+        input.min_zoom,
+        input.max_zoom,
+        input.tile_count,
+        input.cached_count,
+        input.bytes,
+        input.meadow_id ?? null,
+        ts,
+        existing.id,
+      ],
+    );
+    notifyChange();
+    return existing.id;
+  }
+  const id = input.id || uuid();
+  await db.runAsync(
+    `INSERT INTO offline_regions
+       (id, name, source_id, source_name, north, south, east, west, min_zoom, max_zoom, tile_count, cached_count, bytes, meadow_id, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id,
+      input.name.trim() || 'Offline-Gebiet',
+      input.source_id,
+      input.source_name,
+      input.north,
+      input.south,
+      input.east,
+      input.west,
+      input.min_zoom,
+      input.max_zoom,
+      input.tile_count,
+      input.cached_count,
+      input.bytes,
+      input.meadow_id ?? null,
+      ts,
+      ts,
+    ],
+  );
+  notifyChange();
+  return id;
+}
+
+export async function updateOfflineRegionStats(id: string, stats: { tile_count?: number; cached_count: number; bytes: number }) {
+  const db = await getDb();
+  const ts = now();
+  if (stats.tile_count != null) {
+    await db.runAsync('UPDATE offline_regions SET tile_count = ?, cached_count = ?, bytes = ?, updated_at = ? WHERE id = ?', [
+      stats.tile_count,
+      stats.cached_count,
+      stats.bytes,
+      ts,
+      id,
+    ]);
+  } else {
+    await db.runAsync('UPDATE offline_regions SET cached_count = ?, bytes = ?, updated_at = ? WHERE id = ?', [
+      stats.cached_count,
+      stats.bytes,
+      ts,
+      id,
+    ]);
+  }
+  notifyChange();
+}
+
+export async function deleteOfflineRegion(id: string) {
+  const db = await getDb();
+  await db.runAsync('DELETE FROM offline_regions WHERE id = ?', [id]);
+  notifyChange();
+}
+
+export async function clearOfflineRegions() {
+  const db = await getDb();
+  await db.runAsync('DELETE FROM offline_regions');
+  notifyChange();
 }

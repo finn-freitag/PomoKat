@@ -1,6 +1,14 @@
 import { router } from 'expo-router';
 
-export type MapLink = { focusTree?: string; focusMeadow?: string; editMeadow?: string; placeTree?: string; draw?: '1' };
+export type MapLink = {
+  focusTree?: string;
+  focusMeadow?: string;
+  focusBounds?: string;
+  showOffline?: '1';
+  editMeadow?: string;
+  placeTree?: string;
+  draw?: '1';
+};
 
 /**
  * Springt zur (einzigen) Karteninstanz zurück, statt eine neue auf den Stack

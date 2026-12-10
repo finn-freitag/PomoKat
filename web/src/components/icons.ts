@@ -110,9 +110,21 @@ import {
   mdiFileDocumentOutline,
   mdiCalendarClock,
   mdiBeeFlower,
+  mdiAndroid,
+  mdiBookOpenVariant,
+  mdiChevronDown,
+  mdiCodeTags,
+  mdiContentCopy,
+  mdiHeartOutline,
 } from '@mdi/js';
 
 export const ICONS: Record<string, string> = {
+  'android': mdiAndroid,
+  'book-open-variant': mdiBookOpenVariant,
+  'chevron-down': mdiChevronDown,
+  'code-tags': mdiCodeTags,
+  'content-copy': mdiContentCopy,
+  'heart-outline': mdiHeartOutline,
   'bee-flower': mdiBeeFlower,
   'calendar-clock': mdiCalendarClock,
   'file-document-outline': mdiFileDocumentOutline,

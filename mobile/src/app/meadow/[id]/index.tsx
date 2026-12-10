@@ -1,20 +1,21 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, View } from 'react-native';
+import { Alert, Platform, Pressable, View } from 'react-native';
 
 import { TreeRow } from '@/components/domain';
 import { Sheet } from '@/components/Sheet';
 import { TaskList } from '@/components/TaskList';
 import { Button, Card, Field, Icon, Input, KeyValue, Row, Screen, SectionTitle, T } from '@/components/ui';
-import { getMeadow, listTasks, listTreeSummaries, pollinationTrees } from '@/db/repo';
+import { getMeadow, getSettings, listOfflineRegions, listTasks, listTreeSummaries, pollinationTrees } from '@/db/repo';
 import { formatDate, parseGermanDate } from '@/lib/date';
 import { exportMeadowReport } from '@/services/export';
-import { POLLINATOR_RADIUS_M, pollinationWarnings } from '@pomokat/shared';
+import { findCoveringRegion, isRegionComplete, POLLINATOR_RADIUS_M, pollinationWarnings } from '@pomokat/shared';
 import { isGoneStatus, STATUS, STATUS_ORDER } from '@/domain/constants';
 import { formatArea, polygonArea } from '@/lib/geo';
 import { canEdit } from '@/domain/types';
 import { goToMap } from '@/lib/nav';
 import { useData } from '@/lib/store';
+import { resolveTileSource } from '@/map/tileSources';
 import { colors, font, space } from '@/theme';
 
 const THREE_YEARS = 3 * 365.25 * 86400000;
@@ -29,6 +30,8 @@ export default function MeadowScreen() {
   const gone = allTrees.filter((t) => isGoneStatus(t.tree_status));
   const { data: tasks = [] } = useData(() => listTasks({ meadowId: id }), [id]);
   const { data: polTrees = [] } = useData(pollinationTrees);
+  const { data: settings } = useData(getSettings);
+  const { data: offlineRegions = [] } = useData(listOfflineRegions);
   const [report, setReport] = useState<{ from: string; to: string } | null>(null);
 
   if (!meadow) return <Screen><T muted>{loading ? 'Lädt …' : 'Fläche nicht gefunden.'}</T></Screen>;
@@ -41,6 +44,9 @@ export default function MeadowScreen() {
   const onMeadow = new Set(trees.map((t) => t.id));
   const pollination = pollinationWarnings(polTrees).filter((w) => onMeadow.has(w.tree_id));
   const year = new Date().getFullYear();
+  const activeSource = resolveTileSource(settings?.tileSource ?? 'esri', settings?.customTileUrl ?? '');
+  const coveringRegion = meadow.polygon.length >= 3 ? findCoveringRegion(meadow.polygon, offlineRegions, activeSource.id) : null;
+  const offlineComplete = coveringRegion ? isRegionComplete(coveringRegion) : false;
 
   async function runReport() {
     if (!report) return;
@@ -94,6 +100,43 @@ export default function MeadowScreen() {
         <Button title="Auf Karte" icon="map" variant="secondary" style={{ flex: 1 }} onPress={() => goToMap({ focusMeadow: id })} />
         {canEdit(meadow) ? <Button title="Umriss ändern" icon="vector-polyline-edit" variant="secondary" style={{ flex: 1 }} onPress={() => goToMap({ editMeadow: id })} /> : null}
       </Row>
+
+      {Platform.OS !== 'web' && meadow.polygon.length >= 3 ? (
+        coveringRegion ? (
+          <Card style={{ backgroundColor: offlineComplete ? colors.primarySoft : colors.warnSoft, borderColor: offlineComplete ? colors.primary : colors.warn }}>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <Row style={{ flex: 1 }} gap={space.sm}>
+                <Icon
+                  name={offlineComplete ? 'check-circle-outline' : 'alert-circle-outline'}
+                  color={offlineComplete ? colors.primaryDark : colors.warn}
+                />
+                <View style={{ flex: 1 }}>
+                  <T bold size={font.small} style={{ color: offlineComplete ? colors.primaryDark : colors.warn }}>
+                    {offlineComplete ? 'Offline-Karte für diese Fläche gespeichert' : 'Offline-Karte unvollständig'}
+                  </T>
+                  <T muted size={font.small}>
+                    {coveringRegion.name} · {activeSource.name}
+                    {!offlineComplete ? ` (${coveringRegion.cached_count}/${coveringRegion.tile_count})` : ''}
+                  </T>
+                </View>
+              </Row>
+              <Button
+                title={offlineComplete ? 'Verwalten' : 'Nachladen'}
+                variant="secondary"
+                compact
+                onPress={() => router.push('/offline-maps')}
+              />
+            </Row>
+          </Card>
+        ) : (
+          <Button
+            title="Fläche offline speichern"
+            icon="cloud-download-outline"
+            variant="secondary"
+            onPress={() => router.push(`/offline-maps?meadowId=${id}`)}
+          />
+        )
+      ) : null}
 
       <Button title="Maßnahmennachweis (CSV)" icon="file-document-outline" variant="secondary" onPress={() => setReport({ from: `01.01.${year}`, to: `31.12.${year}` })} />
 

@@ -69,7 +69,7 @@ export function useMapBridge(props: MapProps, ref: Ref<MapHandle> | undefined, p
     if (!ready || didInitView.current) return;
     didInitView.current = true;
     if (props.initialView) post({ type: 'view', ...props.initialView });
-    else if (props.initialFit?.length) post({ type: 'fit', points: props.initialFit });
+    else if (props.initialFit?.length) post({ type: 'fit', points: props.initialFit, padding: props.initialFitPadding });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
 
@@ -77,6 +77,11 @@ export function useMapBridge(props: MapProps, ref: Ref<MapHandle> | undefined, p
   useEffect(() => {
     if (ready) post({ type: 'data', meadows: props.meadows, trees: props.trees });
   }, [ready, props.meadows, props.trees, post]);
+
+  // Offline-Gebiete (Abdeckungs-Rechtecke)
+  useEffect(() => {
+    if (ready) post({ type: 'offlineRegions', regions: props.offlineRegions ?? [] });
+  }, [ready, props.offlineRegions, post]);
 
   // Modus
   useEffect(() => {
@@ -94,7 +99,7 @@ export function useMapBridge(props: MapProps, ref: Ref<MapHandle> | undefined, p
     ref,
     () => ({
       flyTo: (p, zoom) => post({ type: 'flyTo', lat: p.lat, lng: p.lng, zoom }),
-      fit: (points) => post({ type: 'fit', points }),
+      fit: (points, padding) => post({ type: 'fit', points, padding }),
       drawAddCenter: () => post({ type: 'drawAddCenter' }),
       drawUndo: () => post({ type: 'drawUndo' }),
       zoom: (delta) => post({ type: 'zoom', delta }),

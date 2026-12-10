@@ -5,24 +5,34 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { StatusBadge } from '@/components/domain';
 import { Button, FabButton, Icon, Row, T } from '@/components/ui';
-import { createMeadow, createTree, getSettings, listMeadows, listTreeSummaries, moveTree, setSetting, updateMeadow } from '@/db/repo';
+import { createMeadow, createTree, getSettings, listMeadows, listOfflineRegions, listTreeSummaries, moveTree, setSetting, updateMeadow } from '@/db/repo';
 import { distance, polygonArea, formatArea, type LatLng } from '@/lib/geo';
 import { relativeFromNow } from '@/lib/date';
 import { useData } from '@/lib/store';
 import { MapView } from '@/map/MapView';
+import type { Bounds } from '@/map/tileCache';
 import { resolveTileSource } from '@/map/tileSources';
-import type { MapHandle, MapMode, MapViewState } from '@/map/types';
+import type { MapHandle, MapMode, MapOfflineRegion, MapViewState } from '@/map/types';
 import { averagedFix, useLivePosition, type Fix } from '@/services/location';
 import { colors, font, radius, space } from '@/theme';
 import { speciesDef } from '@/domain/constants';
-import { matchesTreeFilter, speciesFilterOptions, type SpeciesFilter } from '@pomokat/shared';
+import { boundsCorners, isRegionComplete, matchesTreeFilter, speciesFilterOptions, type SpeciesFilter } from '@pomokat/shared';
 
 const GPS_AVG_MS = 8000;
 
 export default function MapScreen() {
   const insets = useSafeAreaInsets();
   const focused = useIsFocused();
-  const params = useLocalSearchParams<{ focusTree?: string; focusMeadow?: string; editMeadow?: string; placeTree?: string; draw?: string; t?: string }>();
+  const params = useLocalSearchParams<{
+    focusTree?: string;
+    focusMeadow?: string;
+    focusBounds?: string;
+    showOffline?: string;
+    editMeadow?: string;
+    placeTree?: string;
+    draw?: string;
+    t?: string;
+  }>();
   const mapRef = useRef<MapHandle>(null);
 
   const { data: settings } = useData(getSettings);
@@ -30,6 +40,7 @@ export default function MapScreen() {
   const treesLoaded = !treesLoading;
   const { data: meadows = [], loading: meadowsLoading } = useData(listMeadows);
   const meadowsLoaded = !meadowsLoading;
+  const { data: offlineRegions = [] } = useData(listOfflineRegions);
 
   const [mode, setMode] = useState<MapMode>('view');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -48,6 +59,21 @@ export default function MapScreen() {
   const user = useLivePosition(focused && Platform.OS !== 'web');
 
   const source = useMemo(() => resolveTileSource(settings?.tileSource ?? 'esri', settings?.customTileUrl ?? ''), [settings?.tileSource, settings?.customTileUrl]);
+  const showOfflineOverlay = settings?.showOfflineOverlay ?? false;
+
+  const sourceOfflineRegions = useMemo<MapOfflineRegion[]>(
+    () =>
+      offlineRegions
+        .filter((r) => r.source_id === source.id)
+        .map((r) => ({
+          id: r.id,
+          name: r.name,
+          bounds: { north: r.north, south: r.south, east: r.east, west: r.west },
+          complete: isRegionComplete(r),
+        })),
+    [offlineRegions, source.id],
+  );
+  const visibleOfflineRegions = useMemo(() => (showOfflineOverlay ? sourceOfflineRegions : []), [showOfflineOverlay, sourceOfflineRegions]);
 
   const initialView = useMemo(() => {
     if (!settings?.lastMapView) return null;
@@ -87,6 +113,14 @@ export default function MapScreen() {
     } else if (params.focusMeadow) {
       const m = meadows.find((x) => x.id === params.focusMeadow);
       if (m?.polygon.length) mapRef.current?.fit(m.polygon);
+    } else if (params.focusBounds) {
+      if (params.showOffline === '1') setSetting('showOfflineOverlay', true);
+      try {
+        const b = JSON.parse(params.focusBounds) as Bounds;
+        if (typeof b.north === 'number' && typeof b.south === 'number' && typeof b.east === 'number' && typeof b.west === 'number') {
+          mapRef.current?.fit(boundsCorners(b));
+        }
+      } catch {}
     } else if (params.editMeadow) {
       const m = meadows.find((x) => x.id === params.editMeadow);
       if (m) {
@@ -221,6 +255,7 @@ export default function MapScreen() {
           source={source}
           meadows={mapMeadows}
           trees={mapTrees}
+          offlineRegions={visibleOfflineRegions}
           mode={mode}
           drawStart={drawStart}
           user={user}
@@ -237,22 +272,42 @@ export default function MapScreen() {
       {/* Kopfzeile mit Hinweis je Modus */}
       <View style={[styles.topBar, { paddingTop: insets.top + space.sm }]} pointerEvents="box-none">
         {mode === 'view' ? (
-          <Pressable
-            style={styles.pill}
-            disabled={!speciesOptions.length}
-            accessibilityRole="button"
-            accessibilityLabel="Obstart filtern"
-            onPress={() => {
-              const all: SpeciesFilter[] = ['all', ...speciesOptions];
-              setSpecies(all[(all.indexOf(species) + 1) % all.length]);
-            }}>
-            <Icon name={species === 'all' ? 'tree' : speciesDef(species).icon} size={22} color={colors.primary} />
-            <Text style={styles.pillText}>
-              {species === 'all' ? '' : `${speciesDef(species).plural}: `}
-              {visibleTrees.length} Bäume · {meadows.length} Flächen
-            </Text>
-            {speciesOptions.length ? <Icon name="filter-variant" size={20} color={colors.textMuted} /> : null}
-          </Pressable>
+          <View style={{ gap: space.xs, alignItems: 'flex-start' }} pointerEvents="box-none">
+            <Pressable
+              style={styles.pill}
+              disabled={!speciesOptions.length}
+              accessibilityRole="button"
+              accessibilityLabel="Obstart filtern"
+              onPress={() => {
+                const all: SpeciesFilter[] = ['all', ...speciesOptions];
+                setSpecies(all[(all.indexOf(species) + 1) % all.length]);
+              }}>
+              <Icon name={species === 'all' ? 'tree' : speciesDef(species).icon} size={22} color={colors.primary} />
+              <Text style={styles.pillText}>
+                {species === 'all' ? '' : `${speciesDef(species).plural}: `}
+                {visibleTrees.length} Bäume · {meadows.length} Flächen
+              </Text>
+              {speciesOptions.length ? <Icon name="filter-variant" size={20} color={colors.textMuted} /> : null}
+            </Pressable>
+            {Platform.OS !== 'web' && showOfflineOverlay ? (
+              <Pressable
+                style={[styles.offlinePill, sourceOfflineRegions.length === 0 && styles.offlinePillWarn]}
+                accessibilityRole="button"
+                accessibilityLabel="Offline-Karten öffnen"
+                onPress={() => router.push('/offline-maps')}>
+                <Icon
+                  name={sourceOfflineRegions.length > 0 ? 'map-check-outline' : 'alert-circle-outline'}
+                  size={18}
+                  color={sourceOfflineRegions.length > 0 ? colors.primaryDark : colors.warn}
+                />
+                <Text style={[styles.offlinePillText, sourceOfflineRegions.length === 0 && { color: colors.warn }]}>
+                  {sourceOfflineRegions.length > 0
+                    ? `Offline-Gebiete (${sourceOfflineRegions.length})`
+                    : `Keine Offline-Gebiete für ${source.name}`}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
         ) : (
           <View style={[styles.hintBox]}>
             <Text style={styles.hintTitle}>{mode === 'place' ? (placeTreeId ? 'Baumposition korrigieren' : 'Baum setzen') : editMeadowId ? 'Umriss bearbeiten' : 'Fläche zeichnen'}</Text>
@@ -270,6 +325,23 @@ export default function MapScreen() {
         <FabButton icon="crosshairs-gps" label="Zu meinem Standort" onPress={locate} />
         <FabButton icon="plus" label="Hineinzoomen" onPress={() => mapRef.current?.zoom(1)} />
         <FabButton icon="minus" label="Herauszoomen" onPress={() => mapRef.current?.zoom(-1)} />
+        {mode === 'view' && Platform.OS !== 'web' ? (
+          <>
+            {offlineRegions.length > 0 ? (
+              <FabButton
+                icon="map-check-outline"
+                label={showOfflineOverlay ? 'Offline-Gebiete ausblenden' : 'Offline-Gebiete auf Karte anzeigen'}
+                active={showOfflineOverlay}
+                onPress={() => setSetting('showOfflineOverlay', !showOfflineOverlay)}
+              />
+            ) : null}
+            <FabButton
+              icon="cloud-download-outline"
+              label="Offline-Karten verwalten"
+              onPress={() => router.push(offlineRegions.length ? '/offline-maps' : '/offline-maps?pick=1')}
+            />
+          </>
+        ) : null}
       </View>
 
       {/* Untere Leiste */}
@@ -344,6 +416,9 @@ const styles = StyleSheet.create({
   topBar: { position: 'absolute', top: 0, left: space.md, right: space.md, alignItems: 'flex-start' },
   pill: { flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: colors.surface, borderRadius: radius.pill, paddingHorizontal: space.lg, minHeight: 48, borderWidth: 2, borderColor: colors.text },
   pillText: { fontSize: font.label, fontWeight: '700', color: colors.text },
+  offlinePill: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.primarySoft, borderRadius: radius.pill, paddingHorizontal: space.md, minHeight: 36, borderWidth: 1.5, borderColor: colors.primary },
+  offlinePillWarn: { backgroundColor: colors.warnSoft, borderColor: colors.warn },
+  offlinePillText: { fontSize: 14, fontWeight: '700', color: colors.primaryDark },
   hintBox: { backgroundColor: colors.text, borderRadius: radius.lg, padding: space.md, alignSelf: 'stretch', gap: 2 },
   hintTitle: { color: '#fff', fontSize: font.title, fontWeight: '800' },
   hintText: { color: '#EDE7DA', fontSize: font.small + 1 },

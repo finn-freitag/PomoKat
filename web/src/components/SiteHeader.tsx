@@ -5,6 +5,7 @@ import { env } from '@/lib/env';
 import { t } from '@/lib/i18n';
 import { Icon } from './Icon';
 import { NavLinks } from './NavLinks';
+import { PublicNav } from './PublicNav';
 
 export async function SiteHeader() {
   const user = await getUser();
@@ -20,6 +21,12 @@ export async function SiteHeader() {
     { href: '/app/profile', label: t('nav.profile'), icon: 'account-outline' },
     { href: '/app/settings', label: t('nav.settings'), icon: 'cog' },
     ...(user?.role === 'admin' ? [{ href: '/admin', label: t('nav.admin'), icon: 'shield-check-outline' }] : []),
+  ];
+  const publicNav = [
+    { href: '/funktionen', label: t('nav.features') },
+    { href: '/download', label: t('nav.download') },
+    { href: '/hilfe', label: t('nav.help') },
+    { href: '/selbsthosten', label: t('nav.selfhost') },
   ];
   return (
     <header className="site-header">
@@ -39,22 +46,12 @@ export async function SiteHeader() {
             </form>
           </>
         ) : (
-          <>
-            <nav className="nav" aria-label="Hauptnavigation">
-              <Link href="/#funktionen">Funktionen</Link>
-              <Link href="/#selbsthosten">Selbst hosten</Link>
-            </nav>
-            <div className="row">
-              <Link href="/login" className="btn secondary compact">
-                {t('nav.login')}
-              </Link>
-              {env.allowSignup ? (
-                <Link href="/signup" className="btn compact">
-                  {t('nav.signup')}
-                </Link>
-              ) : null}
-            </div>
-          </>
+          <PublicNav
+            items={publicNav}
+            allowSignup={env.allowSignup}
+            loginLabel={t('nav.login')}
+            signupLabel={t('nav.signup')}
+          />
         )}
       </div>
     </header>

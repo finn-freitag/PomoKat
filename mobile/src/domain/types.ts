@@ -88,6 +88,26 @@ export type TreeSummary = Tree & {
   pick_allowed: boolean;
 };
 
+/** Lokal gespeichertes Offline-Kartengebiet (rein lokal, kein Cloud-Sync). */
+export type OfflineRegion = {
+  id: string;
+  name: string;
+  source_id: string;
+  source_name: string;
+  north: number;
+  south: number;
+  east: number;
+  west: number;
+  min_zoom: number;
+  max_zoom: number;
+  tile_count: number;
+  cached_count: number;
+  bytes: number;
+  meadow_id: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
 /** Darf der Nutzer bearbeiten? (lokal/eigen oder Freigabe „Bearbeiten“) */
 export const canEdit = (r: { role: AccessRole | null } | null | undefined) => !r || r.role == null || r.role === 'owner' || r.role === 'edit';
 export const isOwnerOrLocal = (r: { role: AccessRole | null } | null | undefined) => !r || r.role == null || r.role === 'owner';

@@ -5,9 +5,11 @@ import { notFound } from 'next/navigation';
 import { requireUser } from '@/lib/auth/current';
 import { revokeAllSessions } from '@/lib/auth/sessions';
 import { db } from '@/lib/db';
+import { getEmailTemplateSettings } from '@/lib/email/settings';
 import { APP_VERSION, env } from '@/lib/env';
 import { fmtDateTime } from '@/lib/i18n';
 import { AdminMail } from './AdminMail';
+import { AdminMailTemplate } from './AdminMailTemplate';
 
 export const metadata = { title: 'Administration' };
 
@@ -43,6 +45,7 @@ export default async function AdminPage() {
       (SELECT MAX(last_used_at) FROM sessions s WHERE s.user_id = u.id) AS last
     FROM users u ORDER BY u.created_at`);
   const [size] = await db.execute<{ photos: number; bytes: number }>(sql`SELECT COUNT(*)::int AS photos, COALESCE(SUM(file_size), 0)::bigint AS bytes FROM photos WHERE deleted_at IS NULL AND file_key IS NOT NULL`);
+  const emailTemplate = await getEmailTemplateSettings();
   return (
     <div className="container page stack-lg">
       <h1>Administration</h1>
@@ -59,6 +62,7 @@ export default async function AdminPage() {
       <p className="muted" style={{ margin: 0 }}>
         Passwort zurücksetzen ohne E-Mail: <span className="mono">docker compose exec web node scripts/admin.mjs reset-password &lt;username&gt;</span>
       </p>
+      <AdminMailTemplate initial={emailTemplate} instanceName={env.instanceName} />
       <AdminMail smtp={!!env.smtp} users={users.map((u) => ({ id: u.id, display_name: u.display_name, username: u.username, email: u.email, disabled: !!u.disabled_at }))} />
       <h2 style={{ margin: 0 }}>Konten ({users.length})</h2>
       <div className="table-wrap">

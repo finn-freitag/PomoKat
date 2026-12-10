@@ -11,7 +11,7 @@ import { db, withWriteTx } from './db';
 import { emailTokens, usernameRedirects, users, type UserRow } from './db/schema';
 import { env } from './env';
 import { accountExistsEmail, changedEmailVerify, emailChangeRequestedEmail, passwordChangedEmail, resetEmail, verifyEmail } from './email/messages';
-import { mailCtx, mailEnabled, sendMail } from './mail';
+import { getMailCtx, mailEnabled, sendMail } from './mail';
 
 /**
  * code: 'rate_limited' = zu viele Versuche (HTTP 429);
@@ -84,7 +84,7 @@ export async function signup(input: SignupInput): Promise<Result<UserRow>> {
     return ok(user);
   } catch (e) {
     if (e instanceof ExistingAccount) {
-      await sendMail(e.user.email, accountExistsEmail(e.user, mailCtx())).catch((err) => console.warn('[PomoKat] Hinweis-Mail fehlgeschlagen', err));
+      await sendMail(e.user.email, accountExistsEmail(e.user, await getMailCtx())).catch((err) => console.warn('[PomoKat] Hinweis-Mail fehlgeschlagen', err));
       return { ok: false, error: CHECK_MAIL_TEXT, code: 'check_mail' };
     }
     if (e instanceof UserError) return fail(e.message, e.field);
@@ -243,7 +243,7 @@ export async function changeEmail(userId: string, password: string, email: strin
   if (!rl.ok) return { ok: false, error: 'Zu viele E-Mails angefordert. Bitte später erneut versuchen.', code: 'rate_limited' };
   await db.update(users).set({ pending_email: e, updated_at: new Date() }).where(eq(users.id, userId));
   await sendVerificationMail({ ...u, email: e }, true).catch((err) => console.warn('[PomoKat] Bestätigungsmail fehlgeschlagen', err));
-  await sendMail(u.email, emailChangeRequestedEmail(u, e, mailCtx())).catch((err) => console.warn('[PomoKat] Hinweis-Mail fehlgeschlagen', err));
+  await sendMail(u.email, emailChangeRequestedEmail(u, e, await getMailCtx())).catch((err) => console.warn('[PomoKat] Hinweis-Mail fehlgeschlagen', err));
   return ok({ pending: true });
 }
 
@@ -270,7 +270,7 @@ async function createEmailToken(userId: string, purpose: 'verify' | 'reset', hou
 
 export async function sendVerificationMail(u: Pick<UserRow, 'id' | 'email' | 'display_name' | 'username'>, changed = false) {
   const token = await createEmailToken(u.id, 'verify', 72, u.email);
-  await sendMail(u.email, (changed ? changedEmailVerify : verifyEmail)(u, `${env.baseUrl}/verify/${token}`, mailCtx()));
+  await sendMail(u.email, (changed ? changedEmailVerify : verifyEmail)(u, `${env.baseUrl}/verify/${token}`, await getMailCtx()));
 }
 
 /**
@@ -295,7 +295,7 @@ export async function sendResetMail(identifier: string) {
   const [u] = await db.select().from(users).where(id.includes('@') ? eq(users.email, id) : eq(users.username, id)).limit(1);
   if (!u || u.disabled_at) return; // keine Auskunft, ob ein Konto existiert
   const token = await createEmailToken(u.id, 'reset', 2, u.email);
-  await sendMail(u.email, resetEmail(u, `${env.baseUrl}/reset/${token}`, mailCtx()));
+  await sendMail(u.email, resetEmail(u, `${env.baseUrl}/reset/${token}`, await getMailCtx()));
 }
 
 async function consumeToken(token: string, purpose: 'verify' | 'reset') {
@@ -364,7 +364,7 @@ export async function resetPasswordWithToken(token: string, password: string): P
   await revokeAllSessions(userId);
   if (mailEnabled()) {
     const [u] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
-    if (u) await sendMail(u.email, passwordChangedEmail(u, mailCtx())).catch((e) => console.warn('[PomoKat] Hinweis-Mail fehlgeschlagen', e));
+    if (u) await sendMail(u.email, passwordChangedEmail(u, await getMailCtx())).catch((e) => console.warn('[PomoKat] Hinweis-Mail fehlgeschlagen', e));
   }
   return ok(undefined);
 }

@@ -1,3 +1,4 @@
+import { DEFAULT_EMAIL_CLOSING, DEFAULT_EMAIL_GREETING } from './defaults';
 import { fillPlaceholders, markdownToEmailHtml, type EmailContent } from './template';
 
 /**
@@ -6,14 +7,27 @@ import { fillPlaceholders, markdownToEmailHtml, type EmailContent } from './temp
  */
 
 type Who = { display_name: string; username: string };
-type Ctx = { instanceName: string; baseUrl: string };
+export type EmailCtx = {
+  instanceName: string;
+  baseUrl: string;
+  greetingTemplate?: string;
+  closingTemplate?: string;
+};
 
-export function verifyEmail(u: Who, link: string, c: Ctx): EmailContent {
+function templateParts(u: Who, c: EmailCtx): Pick<EmailContent, 'greeting' | 'closing'> {
+  const extra = { instanceName: c.instanceName };
+  return {
+    greeting: fillPlaceholders(c.greetingTemplate ?? DEFAULT_EMAIL_GREETING, u, extra),
+    closing: fillPlaceholders(c.closingTemplate ?? DEFAULT_EMAIL_CLOSING, u, extra),
+  };
+}
+
+export function verifyEmail(u: Who, link: string, c: EmailCtx): EmailContent {
   return {
     subject: `Willkommen bei ${c.instanceName} – bitte E-Mail-Adresse bestätigen`,
     preheader: 'Ein Klick noch, dann ist dein Konto startklar.',
     heading: 'Willkommen bei PomoKat!',
-    greeting: `Hallo ${u.display_name},`,
+    ...templateParts(u, c),
     blocks: [
       { type: 'p', text: `schön, dass du dabei bist! Bitte bestätige noch kurz, dass diese E-Mail-Adresse dir gehört – dann ist dein Konto @${u.username} bei ${c.instanceName} vollständig eingerichtet.` },
       { type: 'button', label: 'E-Mail-Adresse bestätigen', url: link },
@@ -34,12 +48,12 @@ export function verifyEmail(u: Who, link: string, c: Ctx): EmailContent {
 }
 
 /** Neue E-Mail-Adresse bestätigen (nach Änderung in den Kontoeinstellungen). */
-export function changedEmailVerify(u: Who, link: string, c: Ctx): EmailContent {
+export function changedEmailVerify(u: Who, link: string, c: EmailCtx): EmailContent {
   return {
     subject: `${c.instanceName}: Neue E-Mail-Adresse bestätigen`,
     preheader: 'Bitte bestätige die neue E-Mail-Adresse deines Kontos.',
     heading: 'Neue E-Mail-Adresse bestätigen',
-    greeting: `Hallo ${u.display_name},`,
+    ...templateParts(u, c),
     blocks: [
       { type: 'p', text: `für dein Konto @${u.username} wurde diese E-Mail-Adresse eingetragen. Bitte bestätige sie mit einem Klick:` },
       { type: 'button', label: 'Adresse bestätigen', url: link },
@@ -50,12 +64,12 @@ export function changedEmailVerify(u: Who, link: string, c: Ctx): EmailContent {
 }
 
 /** Hinweis an die bisherige Adresse, wenn eine neue eingetragen wurde. */
-export function emailChangeRequestedEmail(u: Who, newEmail: string, c: Ctx): EmailContent {
+export function emailChangeRequestedEmail(u: Who, newEmail: string, c: EmailCtx): EmailContent {
   return {
     subject: `${c.instanceName}: Änderung deiner E-Mail-Adresse`,
     preheader: 'Für dein Konto wurde eine neue E-Mail-Adresse eingetragen.',
     heading: 'E-Mail-Adresse wird geändert',
-    greeting: `Hallo ${u.display_name},`,
+    ...templateParts(u, c),
     blocks: [
       { type: 'p', text: `für dein Konto @${u.username} wurde die neue E-Mail-Adresse ${newEmail} eingetragen. Sie wird erst übernommen, wenn sie über den Link in der Mail an die neue Adresse bestätigt wird – bis dahin bleibt diese Adresse aktiv.` },
       { type: 'p', text: 'Warst du das? Dann ist alles in Ordnung und du musst nichts weiter tun.' },
@@ -67,12 +81,12 @@ export function emailChangeRequestedEmail(u: Who, newEmail: string, c: Ctx): Ema
 }
 
 /** Registrierung mit einer Adresse, für die es schon ein Konto gibt. */
-export function accountExistsEmail(u: Who, c: Ctx): EmailContent {
+export function accountExistsEmail(u: Who, c: EmailCtx): EmailContent {
   return {
     subject: `${c.instanceName}: Du hast bereits ein Konto`,
     preheader: 'Mit dieser E-Mail-Adresse gibt es schon ein Konto.',
     heading: 'Du hast bereits ein Konto',
-    greeting: `Hallo ${u.display_name},`,
+    ...templateParts(u, c),
     blocks: [
       { type: 'p', text: `gerade wurde versucht, mit dieser E-Mail-Adresse ein neues Konto bei ${c.instanceName} anzulegen. Es gibt aber schon dein Konto @${u.username}.` },
       { type: 'p', text: 'Falls du dein Passwort vergessen hast, kannst du über die Anmeldeseite ein neues festlegen.' },
@@ -83,12 +97,12 @@ export function accountExistsEmail(u: Who, c: Ctx): EmailContent {
   };
 }
 
-export function resetEmail(u: Who, link: string, c: Ctx): EmailContent {
+export function resetEmail(u: Who, link: string, c: EmailCtx): EmailContent {
   return {
     subject: `${c.instanceName}: Neues Passwort festlegen`,
     preheader: 'Über den Link in dieser E-Mail kannst du ein neues Passwort setzen.',
     heading: 'Passwort zurücksetzen',
-    greeting: `Hallo ${u.display_name},`,
+    ...templateParts(u, c),
     blocks: [
       { type: 'p', text: `für dein Konto @${u.username} wurde ein neues Passwort angefordert. Über den folgenden Button kannst du es festlegen:` },
       { type: 'button', label: 'Neues Passwort festlegen', url: link },
@@ -99,12 +113,12 @@ export function resetEmail(u: Who, link: string, c: Ctx): EmailContent {
   };
 }
 
-export function passwordChangedEmail(u: Who, c: Ctx): EmailContent {
+export function passwordChangedEmail(u: Who, c: EmailCtx): EmailContent {
   return {
     subject: `${c.instanceName}: Dein Passwort wurde geändert`,
     preheader: 'Zur Sicherheit: Das Passwort deines Kontos wurde gerade geändert.',
     heading: 'Passwort geändert',
-    greeting: `Hallo ${u.display_name},`,
+    ...templateParts(u, c),
     blocks: [
       { type: 'p', text: `das Passwort deines Kontos @${u.username} wurde soeben geändert. Alle Geräte wurden abgemeldet.` },
       { type: 'p', text: 'Warst du das? Dann ist alles in Ordnung und du musst nichts weiter tun.' },
@@ -116,13 +130,15 @@ export function passwordChangedEmail(u: Who, c: Ctx): EmailContent {
 }
 
 /** Nachricht der Administration (Markdown) an einzelne oder alle Nutzer. */
-export function adminEmail(u: Who, msg: { subject: string; body: string }, c: Ctx): EmailContent {
-  const body = fillPlaceholders(msg.body, u);
+export function adminEmail(u: Who, msg: { subject: string; body: string }, c: EmailCtx): EmailContent {
+  const extra = { instanceName: c.instanceName };
+  const subject = fillPlaceholders(msg.subject, u, extra);
+  const body = fillPlaceholders(msg.body, u, extra);
   return {
-    subject: fillPlaceholders(msg.subject, u),
+    subject,
     preheader: body.replace(/[#*_>`[\]()-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 120),
-    heading: fillPlaceholders(msg.subject, u),
-    greeting: `Hallo ${u.display_name},`,
+    heading: subject,
+    ...templateParts(u, c),
     blocks: [{ type: 'html', html: markdownToEmailHtml(body), text: body }],
     reason: `Du erhältst diese Nachricht der Administration, weil du ein Konto (@${u.username}) bei ${c.instanceName} hast.`,
   };
