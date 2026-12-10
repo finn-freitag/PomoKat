@@ -24,7 +24,10 @@ describe('Username-Validierung', () => {
     expect(validateUsername('max_')).toBe('edge');
   });
   it('sperrt reservierte Routen', () => {
-    for (const r of ['login', 'signup', 'api', 'b', 'app', 'admin', 'settings', 'dashboard', 'impressum', 'datenschutz', 'Login']) {
+    for (const r of [
+      'login', 'signup', 'api', 'b', 'app', 'admin', 'settings', 'dashboard', 'impressum', 'datenschutz', 'Login',
+      'funktionen', 'download', 'hilfe', 'selbsthosten', 'mitmachen', 'faq', 'anleitung',
+    ]) {
       expect(validateUsername(r)).not.toBeNull();
     }
     expect(validateUsername('ADMIN')).toBe('reserved');
