@@ -20,7 +20,12 @@ export default function MeadowsScreen() {
         onPress={() => goToMap({ draw: '1' })}
       />
       {!loading && !meadows.length ? (
-        <EmptyState icon="vector-polygon" title="Noch keine Flächen" text="Lege deine Streuobstwiesen oder Flurstücke als Umriss auf dem Luftbild an. Bäume darin werden automatisch zugeordnet." />
+        <EmptyState
+          icon="vector-polygon"
+          title="Noch keine Flächen"
+          text="Lege deine Streuobstwiesen oder Flurstücke als Umriss auf dem Luftbild an oder importiere bestehende GeoJSON-/KML-Flächen."
+          action={<Button title="Daten importieren" icon="file-import-outline" variant="secondary" onPress={() => router.push('/import')} />}
+        />
       ) : null}
       {meadows.map((m) => (
         <Card key={m.id} onPress={() => router.push(`/meadow/${m.id}`)}>

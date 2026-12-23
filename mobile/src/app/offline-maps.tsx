@@ -597,7 +597,7 @@ function OfflineMapsContent({
                 </Row>
               </View>
             ) : (
-              <Row style={{ justifyContent: 'space-between' }} wrap gap={space.xs}>
+              <View style={{ gap: space.xs }}>
                 <Row gap={space.xs}>
                   <Icon name="layers-outline" size={20} color={colors.primary} />
                   <T bold size={font.small}>
@@ -605,7 +605,7 @@ function OfflineMapsContent({
                   </T>
                 </Row>
                 {bulkSources.length > 1 ? (
-                  <Row gap={space.xs}>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.xs }}>
                     {bulkSources.map((b) => {
                       const isSel = b.source.id === activeSource.id;
                       return (
@@ -618,14 +618,14 @@ function OfflineMapsContent({
                           }}
                           style={[styles.tinySourceBtn, isSel && styles.tinySourceBtnActive]}>
                           <Text style={[styles.tinySourceText, isSel && styles.tinySourceTextActive]}>
-                            {b.settingId === 'nrw_dop' ? 'NRW' : b.settingId === 'by_dop' ? 'Bayern' : 'Eigene'}
+                            {b.source.shortName ?? (b.settingId === 'custom' ? 'Eigene' : b.source.name)}
                           </Text>
                         </Pressable>
                       );
                     })}
-                  </Row>
+                  </ScrollView>
                 ) : null}
-              </Row>
+              </View>
             )}
 
             {/* Detailstufe */}

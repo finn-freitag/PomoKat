@@ -8,6 +8,7 @@ export type MapLink = {
   editMeadow?: string;
   placeTree?: string;
   draw?: '1';
+  onboarding?: '1';
 };
 
 /**

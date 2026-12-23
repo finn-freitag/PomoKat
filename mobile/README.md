@@ -14,7 +14,9 @@ Offline-App (React Native mit Expo SDK 58), mit der man Streuobstbäume direkt a
 
 - **Karte und Flächen:** Wiesen bzw. Flurstücke als Polygon auf dem Luftbild zeichnen (Ecken antippen oder am Fadenkreuz setzen, Ecken verschieben). Die Fläche wird automatisch berechnet.
 - **Bäume verorten:** Fadenkreuz auf den Stamm im Luftbild schieben. Alternativ **GPS mitteln**: 8 Sekunden lang wird gemessen und nach Genauigkeit gewichtet, weil GPS unter Baumkronen 3–5 m abweicht. Ein Baum, der innerhalb einer Fläche gesetzt wird, wird ihr automatisch zugeordnet.
-- **Luftbilder:** Esri World Imagery, amtliche DOP für NRW und Bayern (WMS, Open Data), OpenStreetMap oder eine eigene XYZ-URL.
+- **Luftbilder:** Esri World Imagery, amtliche Open-Data-DOPs für 9 Bundesländer (BW, BY, BB, HE, NI, NRW, RLP, SN, TH via WMS), OpenStreetMap sowie eigene XYZ- oder WMS-Quellen.
+- **Große Bestände, Kompass & QR-Scanner:** Räumliches Marker-Clustering auf der Karte (500+ Bäume), Kompass-Blickrichtungsanzeige mit Blickkegel sowie integrierter Offline-QR-Code-Scanner (direkt per lokaler `short_id` ins Baumprofil).
+- **Onboarding & Beispielwiese:** Geführter Einstieg beim ersten Start mit optionaler Beispiel-Streuobstwiese (jederzeit mit einem Tipp entfernbar).
 - **Offline-Kartenverwaltung:** Jede angesehene Kachel bleibt im Cache. Für Quellen mit erlaubtem Massendownload (z. B. amtliche DOPs) lassen sich gezielt Flächen oder Ausschnitte samt Detailstufe vorab herunterladen, verwalten und als Abdeckungs-Overlay auf der Karte anzeigen.
 - **Baumprofil:** Pflanzjahr, Stammform, Unterlage, Patenschaft, Notizen und eine dauerhafte Kurz-ID (z. B. `3tgsp`) für QR-Plaketten (`/b/<id>` in der Cloud).
 - **Mehrsortenbäume:** beliebig viele Sorten pro Baum, jeweils mit Veredelungsjahr, Kronenbereich und Kennzeichnung der Hauptsorte.
@@ -33,8 +35,9 @@ Offline-App (React Native mit Expo SDK 58), mit der man Streuobstbäume direkt a
 - **Selbstpflücken:** pro Fläche (Standard aus) und pro Baum (wie Fläche / erlaubt / nicht erlaubt); Filter in der Baumliste und roter Punkt auf der Karte.
 - **Sichtbarkeit:** Standard privat. Pro Konto, Fläche und Baum einstellbar (vererbt): öffentlich ja/nein, Position exakt/ungefähr/gar nicht, Sorte, Geschmack, Reife, Patenschaft, Pflanzjahr, Fotos, Ertragsdaten, Selbstpflücken.
 - **Mit Konto außerdem:** Profil-Kacheln der öffentlichen Profilseite konfigurieren, Arbeitsstunden pro Person und Fläche, QR-Plaketten als PDF teilen.
-- **Filter:** „Bestimmung offen“, „> 3 Jahre ohne Schnitt“, „ohne Sorte“, „ohne Position“ und Pflückreife nach Monat.
-- **Export:** CSV je Baum und je Sorte am Baum (Sortenkartierung, lesbare Statusnamen), GeoJSON (QGIS, Behörden), KML (Google Earth), GPX (GPS-Geräte), Maßnahmennachweis je Fläche und Zeitraum (CSV, mit Flurstück und Förderprogramm) und eine vollständige JSON-Datensicherung.
+- **Filter & Sortierung:** Sortierbar nach GPS-Entfernung („In meiner Nähe“ mit Live-Meteranzeige), Fläche, Nummer, letztem Schnitt, Sorte und Änderungsdatum; Filter für „Bestimmung offen“, „> 3 Jahre ohne Schnitt“, „ohne Sorte“, „ohne Position“ und Pflückreife nach Monat.
+- **Import & Datensicherung:** Bestandsdaten-Import aus GeoJSON, CSV, KML und GPX (z. B. QGIS, QField, Excel, SEPP – inkl. ETRS89/UTM32-Umrechnung) sowie Komplett-Backup als ZIP inklusive Fotos und Backup-Wiederherstellung (JSON & ZIP).
+- **Export:** CSV je Baum und je Sorte am Baum (Sortenkartierung, lesbare Statusnamen), GeoJSON (QGIS, Behörden), KML (Google Earth), GPX (GPS-Geräte), Maßnahmennachweis je Fläche und Zeitraum (CSV, mit Flurstück und Förderprogramm), JSON-Datensicherung und ZIP-Komplett-Backup inkl. Fotos.
 - **Sortenkatalog:** 162 Sorten (Apfel, Birne, Kirsche, Zwetschge/Pflaume, Mirabelle/Reneklode, Quitte, Walnuss – verbreitete Streuobst- und Regionalsorten) mit Pflück- und Genussreife sind dabei und werden bei jedem App-Start mit der mitgelieferten Liste abgeglichen; eigene Sorten lassen sich ergänzen und bleiben unberührt.
 - **Datenschutz:** Kein Tracking, keine Werbung. Ohne Cloud-Login bleiben alle Daten lokal auf dem Gerät; EXIF-/GPS-Metadaten werden beim Speichern von Fotos entfernt; Anmelde-Tokens liegen verschlüsselt in `expo-secure-store` (nur über HTTPS). Unter „Mehr“ sind Datenschutz-, Impressums- und Kontoeinstellungs-Links der verbundenen Cloud-Instanz direkt erreichbar.
 

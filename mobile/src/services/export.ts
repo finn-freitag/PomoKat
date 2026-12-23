@@ -4,13 +4,24 @@ import { Platform } from 'react-native';
 
 import { getDb } from '@/db/db';
 import { exportGrafts, getMeadow, listMeadows, listTreeSummaries, meadowReportLogs } from '@/db/repo';
-import { buildCSV, buildGeoJSON, buildGPX, buildGraftCSV, buildKML, buildMeadowReportCSV, exportStamp, polygonArea } from '@pomokat/shared';
+import {
+  buildBackupZip,
+  buildCSV,
+  buildGeoJSON,
+  buildGPX,
+  buildGraftCSV,
+  buildKML,
+  buildMeadowReportCSV,
+  exportStamp,
+  polygonArea,
+  type BackupPhotoBinary,
+} from '@pomokat/shared';
 
 /**
  * Export als GeoJSON (QGIS, Behörden, Förderanträge), CSV (je Baum oder je
  * Sorte am Baum), KML (Google Earth), GPX (GPS-Geräte), Maßnahmennachweis je
- * Fläche und vollständige JSON-Datensicherung. Enthalten sind alle Bäume, die
- * die App kennt (eigene und freigegebene).
+ * Fläche, JSON-Datensicherung sowie Komplett-Backup als ZIP inklusive Fotos.
+ * Enthalten sind alle Bäume, die die App kennt (eigene und freigegebene).
  */
 
 async function shareText(filename: string, mime: string, content: string) {
@@ -26,6 +37,24 @@ async function shareText(filename: string, mime: string, content: string) {
   const f = new File(Paths.cache, filename);
   f.create({ overwrite: true });
   f.write(content);
+  await Sharing.shareAsync(f.uri, { mimeType: mime, dialogTitle: filename });
+}
+
+async function shareBytes(filename: string, mime: string, bytes: Uint8Array) {
+  if (Platform.OS === 'web') {
+    const copy = new Uint8Array(bytes.byteLength);
+    copy.set(bytes);
+    const blob = new Blob([copy.buffer], { type: mime });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    return;
+  }
+  const f = new File(Paths.cache, filename);
+  f.create({ overwrite: true });
+  await f.write(bytes);
   await Sharing.shareAsync(f.uri, { mimeType: mime, dialogTitle: filename });
 }
 
@@ -77,10 +106,48 @@ export async function exportMeadowReport(meadowId: string, from: string | null, 
   await shareText(`massnahmen-${slug}-${exportStamp()}.csv`, 'text/csv', csv);
 }
 
-export async function exportBackup() {
+async function collectBackupTables(): Promise<Record<string, Record<string, unknown>[]>> {
   const db = await getDb();
   const tables = ['meadows', 'trees', 'varieties', 'grafts', 'determinations', 'logs', 'photos', 'tasks'];
-  const data: Record<string, unknown[]> = {};
-  for (const t of tables) data[t] = await db.getAllAsync(`SELECT * FROM ${t}`);
-  await shareText(`pomokat-sicherung-${exportStamp()}.json`, 'application/json', JSON.stringify({ app: 'PomoKat', version: 1, exported_at: new Date().toISOString(), data }, null, 2));
+  const data: Record<string, Record<string, unknown>[]> = {};
+  for (const t of tables) data[t] = await db.getAllAsync<Record<string, unknown>>(`SELECT * FROM ${t}`);
+  return data;
+}
+
+export async function exportBackup() {
+  const data = await collectBackupTables();
+  await shareText(
+    `pomokat-sicherung-${exportStamp()}.json`,
+    'application/json',
+    JSON.stringify({ app: 'PomoKat', version: 2, exported_at: new Date().toISOString(), data }, null, 2),
+  );
+}
+
+/** Komplett-Backup als ZIP-Archiv inklusive aller lokal vorhandenen Fotodateien. */
+export async function exportZipBackup(): Promise<{ photoCount: number }> {
+  const data = await collectBackupTables();
+  const photoFiles: BackupPhotoBinary[] = [];
+
+  if (Platform.OS !== 'web') {
+    for (const row of data.photos ?? []) {
+      if (row.deleted_at != null) continue;
+      const id = typeof row.id === 'string' ? row.id : '';
+      const uri = typeof row.uri === 'string' ? row.uri : '';
+      if (!id || !uri) continue;
+      try {
+        const f = new File(uri);
+        if (!f.exists || (f.size ?? 0) === 0) continue;
+        const bytes = await f.bytes();
+        if (bytes.length > 0) {
+          photoFiles.push({ id, ext: f.extension || '.jpg', bytes });
+        }
+      } catch (e) {
+        console.warn('[Backup] Foto konnte nicht gelesen werden', uri, e);
+      }
+    }
+  }
+
+  const zipBytes = buildBackupZip(data, photoFiles, new Date().toISOString());
+  await shareBytes(`pomokat-komplettsicherung-${exportStamp()}.zip`, 'application/zip', zipBytes);
+  return { photoCount: photoFiles.length };
 }

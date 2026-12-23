@@ -56,6 +56,8 @@ export default function RootLayout() {
               }}>
               <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
               <Stack.Screen name="offline-maps" options={{ title: 'Offline-Karten' }} />
+              <Stack.Screen name="scan" options={{ title: 'QR-Plakette scannen' }} />
+              <Stack.Screen name="import" options={{ title: 'Daten importieren' }} />
             </Stack>
           </ToastProvider>
         )}

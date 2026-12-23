@@ -326,7 +326,7 @@ export async function setTileSource(tileSource: string, customTileUrl?: string):
   const actor = await currentActor();
   const url = (customTileUrl ?? '').trim().slice(0, 500);
   if (url && !isValidTileTemplate(url)) {
-    return { ok: false, error: 'Die URL muss mit https:// beginnen und {z}, {x} und {y} enthalten.' };
+    return { ok: false, error: 'Gültig ist eine HTTPS-XYZ-URL mit {z}/{x}/{y} oder eine HTTPS-WMS-URL mit Layer-Angabe (LAYERS=…).' };
   }
   await db.execute(sql`UPDATE users SET tile_source = ${tileSource.slice(0, 40)}, custom_tile_url = ${url}, updated_at = now() WHERE id = ${actor.id}`);
   revalidatePath('/app', 'layout');

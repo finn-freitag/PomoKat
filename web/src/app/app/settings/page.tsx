@@ -78,7 +78,7 @@ export default async function SettingsPage() {
 
       <section className="card stack">
         <h2 style={{ margin: 0 }}>Luftbildquelle</h2>
-        <TileSourcePicker sources={[...TILE_SOURCES.map((t) => ({ id: t.id, name: t.name, description: t.description })), { id: 'custom', name: 'Eigene Kachel-URL', description: 'XYZ-Vorlage mit {z}/{x}/{y}' }]} value={settings.tile_source} customUrl={settings.custom_tile_url} />
+        <TileSourcePicker sources={[...TILE_SOURCES.map((t) => ({ id: t.id, name: t.name, description: t.description })), { id: 'custom', name: 'Eigene Kartenquelle (XYZ / WMS)', description: 'XYZ-Vorlage mit {z}/{x}/{y} oder WMS-Dienst mit Layer-Angabe' }]} value={settings.tile_source} customUrl={settings.custom_tile_url} />
       </section>
 
       <section className="card stack">

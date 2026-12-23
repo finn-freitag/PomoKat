@@ -199,6 +199,7 @@ a.list-item:hover { border-color: var(--primary); color: inherit; }
 .map-tree.nostatus { border-style: dashed; }
 .map-tree.pick::after { content: ''; position: absolute; right: -3px; top: -3px; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); border: 2px solid #fff; }
 .map-tree-hit { background: transparent; border: none; display: flex; align-items: center; justify-content: center; position: relative; }
+.map-cluster { box-sizing: border-box; border-radius: 50%; background: #16130f; color: #fff; border: 4px solid var(--primary); box-shadow: 0 0 0 2px #fff, 0 3px 8px rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 14px; }
 .map-vertex { width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 4px solid var(--accent); box-shadow: 0 1px 4px rgba(0,0,0,.6); }
 .map-vertex.first { background: var(--accent); }
 .meadow-label { background: rgba(255,255,255,.88); border: none; box-shadow: none; font-weight: 700; font-size: 13px; color: #16130f; padding: 2px 8px; border-radius: 8px; }

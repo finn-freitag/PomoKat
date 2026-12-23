@@ -4,7 +4,10 @@ import { Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { StatusBadge } from '@/components/domain';
-import { Button, FabButton, Icon, Row, T } from '@/components/ui';
+import { OnboardingModal } from '@/components/OnboardingModal';
+import { SyncStatusControl } from '@/components/SyncStatusBadge';
+import { useToast } from '@/components/Toast';
+import { Button, confirmDestructive, FabButton, Icon, Row, T } from '@/components/ui';
 import { createMeadow, createTree, getSettings, listMeadows, listOfflineRegions, listTreeSummaries, moveTree, setSetting, updateMeadow } from '@/db/repo';
 import { distance, polygonArea, formatArea, type LatLng } from '@/lib/geo';
 import { relativeFromNow } from '@/lib/date';
@@ -13,10 +16,11 @@ import { MapView } from '@/map/MapView';
 import type { Bounds } from '@/map/tileCache';
 import { resolveTileSource } from '@/map/tileSources';
 import type { MapHandle, MapMode, MapOfflineRegion, MapViewState } from '@/map/types';
-import { averagedFix, useLivePosition, type Fix } from '@/services/location';
+import { removeDemoMeadow } from '@/services/demoMeadow';
+import { averagedFix, useCompassHeading, useLivePosition, type Fix } from '@/services/location';
 import { colors, font, radius, space } from '@/theme';
 import { speciesDef } from '@/domain/constants';
-import { boundsCorners, isRegionComplete, matchesTreeFilter, speciesFilterOptions, type SpeciesFilter } from '@pomokat/shared';
+import { boundsCorners, formatHeading, isRegionComplete, matchesTreeFilter, speciesFilterOptions, type SpeciesFilter } from '@pomokat/shared';
 
 const GPS_AVG_MS = 8000;
 
@@ -31,9 +35,11 @@ export default function MapScreen() {
     editMeadow?: string;
     placeTree?: string;
     draw?: string;
+    onboarding?: string;
     t?: string;
   }>();
   const mapRef = useRef<MapHandle>(null);
+  const toast = useToast();
 
   const { data: settings } = useData(getSettings);
   const { data: trees = [], loading: treesLoading } = useData(() => listTreeSummaries());
@@ -55,8 +61,10 @@ export default function MapScreen() {
   const visibleTrees = useMemo(() => trees.filter((t) => t.id === selectedId || matchesTreeFilter(t, { species })), [trees, species, selectedId]);
   const [gps, setGps] = useState<{ running: boolean; samples: number; last?: Fix; result?: Fix } | null>(null);
   const gpsCancel = useRef(false);
+  const [onboardingManual, setOnboardingManual] = useState(false);
 
   const user = useLivePosition(focused && Platform.OS !== 'web');
+  const heading = useCompassHeading(focused);
 
   const source = useMemo(() => resolveTileSource(settings?.tileSource ?? 'esri', settings?.customTileUrl ?? ''), [settings?.tileSource, settings?.customTileUrl]);
   const showOfflineOverlay = settings?.showOfflineOverlay ?? false;
@@ -100,11 +108,25 @@ export default function MapScreen() {
   // Reagiert auf Navigation (externes Ereignis), daher setState im Effect gewollt.
   const handledLink = useRef<string | null>(null);
   const dataLoaded = treesLoaded && meadowsLoaded;
+
+  // Bestehende Installationen mit bereits vorhandenen Daten automatisch als eingerichtet markieren
+  const hasExistingData = trees.length > 0 || meadows.length > 0 || !!settings?.accountId;
+  useEffect(() => {
+    if (!settings || !dataLoaded || settings.onboardingDone) return;
+    if (hasExistingData) {
+      setSetting('onboardingDone', true, true).catch(() => {});
+    }
+  }, [settings, dataLoaded, hasExistingData]);
+
+  const showOnboarding = onboardingManual || Boolean(settings && dataLoaded && !settings.onboardingDone && !hasExistingData);
+
   useEffect(() => {
     if (!params.t || !dataLoaded || handledLink.current === params.t) return;
     handledLink.current = params.t;
     /* eslint-disable react-hooks/set-state-in-effect */
-    if (params.focusTree) {
+    if (params.onboarding === '1') {
+      setOnboardingManual(true);
+    } else if (params.focusTree) {
       const t = trees.find((x) => x.id === params.focusTree);
       if (t?.lat != null) {
         setSelectedId(t.id);
@@ -259,6 +281,7 @@ export default function MapScreen() {
           mode={mode}
           drawStart={drawStart}
           user={user}
+          heading={heading}
           initialView={initialView}
           initialFit={initialFit}
           onTreeTap={(id) => setSelectedId((s) => (s === id ? null : id))}
@@ -272,23 +295,46 @@ export default function MapScreen() {
       {/* Kopfzeile mit Hinweis je Modus */}
       <View style={[styles.topBar, { paddingTop: insets.top + space.sm }]} pointerEvents="box-none">
         {mode === 'view' ? (
-          <View style={{ gap: space.xs, alignItems: 'flex-start' }} pointerEvents="box-none">
-            <Pressable
-              style={styles.pill}
-              disabled={!speciesOptions.length}
-              accessibilityRole="button"
-              accessibilityLabel="Obstart filtern"
-              onPress={() => {
-                const all: SpeciesFilter[] = ['all', ...speciesOptions];
-                setSpecies(all[(all.indexOf(species) + 1) % all.length]);
-              }}>
-              <Icon name={species === 'all' ? 'tree' : speciesDef(species).icon} size={22} color={colors.primary} />
-              <Text style={styles.pillText}>
-                {species === 'all' ? '' : `${speciesDef(species).plural}: `}
-                {visibleTrees.length} Bäume · {meadows.length} Flächen
-              </Text>
-              {speciesOptions.length ? <Icon name="filter-variant" size={20} color={colors.textMuted} /> : null}
-            </Pressable>
+          <View style={{ gap: space.xs, alignItems: 'flex-start', alignSelf: 'stretch' }} pointerEvents="box-none">
+            <Row style={{ justifyContent: 'space-between', alignSelf: 'stretch' }} gap={space.xs}>
+              <Pressable
+                style={[styles.pill, { flexShrink: 1 }]}
+                disabled={!speciesOptions.length}
+                accessibilityRole="button"
+                accessibilityLabel="Obstart filtern"
+                onPress={() => {
+                  const all: SpeciesFilter[] = ['all', ...speciesOptions];
+                  setSpecies(all[(all.indexOf(species) + 1) % all.length]);
+                }}>
+                <Icon name={species === 'all' ? 'tree' : speciesDef(species).icon} size={22} color={colors.primary} />
+                <Text style={styles.pillText} numberOfLines={1}>
+                  {species === 'all' ? '' : `${speciesDef(species).plural}: `}
+                  {visibleTrees.length} Bäume · {meadows.length} Flächen
+                </Text>
+                {speciesOptions.length ? <Icon name="filter-variant" size={20} color={colors.textMuted} /> : null}
+              </Pressable>
+              <SyncStatusControl variant="map" />
+            </Row>
+            {settings?.demoMeadowId && meadows.some((m) => m.id === settings.demoMeadowId) ? (
+              <Pressable
+                style={styles.demoPill}
+                accessibilityRole="button"
+                accessibilityLabel="Beispielwiese entfernen"
+                onPress={() =>
+                  confirmDestructive(
+                    'Beispielwiese entfernen?',
+                    'Die Demo-Wiese und ihre 8 Beispielbäume werden wieder gelöscht.',
+                    'Entfernen',
+                    async () => {
+                      await removeDemoMeadow();
+                      toast({ message: 'Beispielwiese entfernt' });
+                    },
+                  )
+                }>
+                <Icon name="sprout" size={17} color={colors.primaryDark} />
+                <Text style={styles.offlinePillText}>Beispielwiese · Entfernen ×</Text>
+              </Pressable>
+            ) : null}
             {Platform.OS !== 'web' && showOfflineOverlay ? (
               <Pressable
                 style={[styles.offlinePill, sourceOfflineRegions.length === 0 && styles.offlinePillWarn]}
@@ -307,6 +353,14 @@ export default function MapScreen() {
                 </Text>
               </Pressable>
             ) : null}
+            {heading != null ? (
+              <View style={styles.compassPill} accessibilityLabel={`Blickrichtung ${formatHeading(heading)}`}>
+                <View style={{ transform: [{ rotate: `${heading}deg` }] }}>
+                  <Icon name="navigation" size={17} color={colors.info} />
+                </View>
+                <Text style={styles.compassText}>{formatHeading(heading)}</Text>
+              </View>
+            ) : null}
           </View>
         ) : (
           <View style={[styles.hintBox]}>
@@ -323,6 +377,7 @@ export default function MapScreen() {
       {/* Schwebende Kartenknöpfe */}
       <View style={[styles.fabs, { top: insets.top + (mode === 'view' ? 76 : 130) }]}>
         <FabButton icon="crosshairs-gps" label="Zu meinem Standort" onPress={locate} />
+        {mode === 'view' ? <FabButton icon="qrcode-scan" label="QR-Plakette scannen" onPress={() => router.push('/scan')} /> : null}
         <FabButton icon="plus" label="Hineinzoomen" onPress={() => mapRef.current?.zoom(1)} />
         <FabButton icon="minus" label="Herauszoomen" onPress={() => mapRef.current?.zoom(-1)} />
         {mode === 'view' && Platform.OS !== 'web' ? (
@@ -408,6 +463,20 @@ export default function MapScreen() {
           </View>
         ) : null}
       </View>
+
+      {settings ? (
+        <OnboardingModal
+          visible={showOnboarding}
+          settings={settings}
+          onFinished={({ fitPolygon, flyTo }) => {
+            setOnboardingManual(false);
+            setTimeout(() => {
+              if (fitPolygon?.length) mapRef.current?.fit(fitPolygon);
+              else if (flyTo) mapRef.current?.flyTo({ lat: flyTo.lat, lng: flyTo.lng }, flyTo.zoom);
+            }, 120);
+          }}
+        />
+      ) : null}
     </View>
   );
 }
@@ -415,10 +484,13 @@ export default function MapScreen() {
 const styles = StyleSheet.create({
   topBar: { position: 'absolute', top: 0, left: space.md, right: space.md, alignItems: 'flex-start' },
   pill: { flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: colors.surface, borderRadius: radius.pill, paddingHorizontal: space.lg, minHeight: 48, borderWidth: 2, borderColor: colors.text },
-  pillText: { fontSize: font.label, fontWeight: '700', color: colors.text },
+  pillText: { fontSize: font.label, fontWeight: '700', color: colors.text, flexShrink: 1 },
+  demoPill: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.primarySoft, borderRadius: radius.pill, paddingHorizontal: space.md, minHeight: 34, borderWidth: 1.5, borderColor: colors.primary },
   offlinePill: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.primarySoft, borderRadius: radius.pill, paddingHorizontal: space.md, minHeight: 36, borderWidth: 1.5, borderColor: colors.primary },
   offlinePillWarn: { backgroundColor: colors.warnSoft, borderColor: colors.warn },
   offlinePillText: { fontSize: 14, fontWeight: '700', color: colors.primaryDark },
+  compassPill: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.surface, borderRadius: radius.pill, paddingHorizontal: space.md, minHeight: 34, borderWidth: 1.5, borderColor: colors.text },
+  compassText: { fontSize: 13, fontWeight: '800', color: colors.text },
   hintBox: { backgroundColor: colors.text, borderRadius: radius.lg, padding: space.md, alignSelf: 'stretch', gap: 2 },
   hintTitle: { color: '#fff', fontSize: font.title, fontWeight: '800' },
   hintText: { color: '#EDE7DA', fontSize: font.small + 1 },

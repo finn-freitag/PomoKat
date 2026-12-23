@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { formatDistance } from '@pomokat/shared';
 import { BONITUR, isGoneStatus, speciesDef, statusDef, treeStatusDef } from '@/domain/constants';
 import type { DeterminationStatus, Photo, TreeSummary } from '@/domain/types';
 import { formatDate, relativeFromNow } from '@/lib/date';
@@ -78,7 +79,19 @@ export function YieldChart({ data }: { data: YieldYear[] }) {
   );
 }
 
-export function TreeRow({ t, onPress, selected, selectMode }: { t: TreeSummary; onPress: () => void; selected?: boolean; selectMode?: boolean }) {
+export function TreeRow({
+  t,
+  onPress,
+  selected,
+  selectMode,
+  distanceM,
+}: {
+  t: TreeSummary;
+  onPress: () => void;
+  selected?: boolean;
+  selectMode?: boolean;
+  distanceM?: number | null;
+}) {
   return (
     <Pressable
       onPress={() => {
@@ -112,6 +125,11 @@ export function TreeRow({ t, onPress, selected, selectMode }: { t: TreeSummary; 
             .join(' · ')}
         </T>
       </View>
+      {distanceM != null ? (
+        <View style={styles.distPill}>
+          <Text style={styles.distText}>{formatDistance(distanceM)}</Text>
+        </View>
+      ) : null}
       {t.pick_allowed ? <Icon name="hand-heart-outline" size={24} color={colors.accent} /> : null}
       {!selectMode ? <Icon name="chevron-right" size={28} color={colors.textMuted} /> : null}
     </Pressable>
@@ -167,5 +185,7 @@ const styles = StyleSheet.create({
   treeRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 2, borderColor: colors.border, paddingHorizontal: space.md, minHeight: touch.big },
   treeNum: { minWidth: 48, height: 48, borderRadius: 24, borderWidth: 2.5, borderColor: colors.text, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, paddingHorizontal: 4 },
   treeNumText: { fontSize: font.label, fontWeight: '800', color: colors.text },
+  distPill: { backgroundColor: colors.primarySoft, borderColor: colors.primary, borderWidth: 1.5, borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 3 },
+  distText: { fontSize: 13, fontWeight: '800', color: colors.primaryDark },
   pendingDot: { position: 'absolute', top: 4, right: 4, backgroundColor: colors.info, borderRadius: 10, padding: 3 },
 });

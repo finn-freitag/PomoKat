@@ -5,7 +5,7 @@ import 'leaflet/dist/leaflet.css';
 import type * as Leaflet from 'leaflet';
 import { useEffect, useRef } from 'react';
 
-import { resolveTileSource, STATUS_MARKER_COLORS, tileUrl, type DeterminationStatus, type LatLng } from '@pomokat/shared';
+import { clusterTrees, resolveTileSource, STATUS_MARKER_COLORS, tileUrl, type DeterminationStatus, type LatLng } from '@pomokat/shared';
 
 export type MapTree = { id: string; lat: number; lng: number; label: string | null; status: DeterminationStatus | null; pick?: boolean; selected?: boolean; title?: string; /** Öffentliche Seiten: Klick öffnet diese Seite */ href?: string };
 export type MapMeadow = { id: string; name: string; color: string; polygon: LatLng[] };
@@ -68,7 +68,7 @@ export default function LeafletMap(props: Props) {
           renderDraft(true);
         } else p.onMapClick?.(pt);
       });
-      map.on('zoomend', () => renderData());
+      map.on('moveend', () => renderData());
       renderTiles();
       renderData();
       renderDraft(false); // vorhandener Umriss (Bearbeiten), falls drawStart schon gesetzt ist
@@ -127,7 +127,30 @@ export default function LeafletMap(props: Props) {
     for (const mk of p.markers ?? []) {
       L.circleMarker([mk.lat, mk.lng], { radius: 14, color: '#16130F', weight: 3, fillColor: '#F2C14E', fillOpacity: 0.9 }).bindTooltip(esc(mk.title)).addTo(data);
     }
-    for (const t of p.trees) {
+    const b = map.getBounds();
+    const nodes = clusterTrees(p.trees, {
+      zoom: map.getZoom(),
+      bounds: { north: b.getNorth(), south: b.getSouth(), east: b.getEast(), west: b.getWest() },
+    });
+    for (const node of nodes) {
+      if (node.kind === 'cluster') {
+        const outer = node.count >= 100 ? 48 : node.count >= 10 ? 42 : 38;
+        const ring = (node.worstStatus && STATUS_MARKER_COLORS[node.worstStatus]) || '#2F5D1E';
+        const html = `<div class="map-cluster" style="width:${outer}px;height:${outer}px;border-color:${ring}">${node.count}</div>`;
+        const icon = L.divIcon({ className: 'map-tree-hit', html, iconSize: [52, 52], iconAnchor: [26, 26] });
+        const cm = L.marker([node.lat, node.lng], { icon, keyboard: false, interactive, zIndexOffset: 500, title: `${node.count} Bäume` });
+        cm.on('click', () => {
+          const cb = node.bounds;
+          if (Math.abs(cb.north - cb.south) < 1e-6 && Math.abs(cb.east - cb.west) < 1e-6) {
+            map.setView([node.lat, node.lng], Math.min(20, map.getZoom() + 2.5));
+          } else {
+            map.fitBounds([[cb.south, cb.west], [cb.north, cb.east]], { padding: [48, 48], maxZoom: 19 });
+          }
+        });
+        cm.addTo(data);
+        continue;
+      }
+      const t = node.tree;
       const size = t.selected ? 40 : 32;
       const fill = (t.status && STATUS_MARKER_COLORS[t.status]) || '#FFFFFF';
       const textCol = t.status === 'gesichert' ? '#FFFFFF' : '#16130F';

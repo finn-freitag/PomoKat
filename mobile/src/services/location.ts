@@ -1,5 +1,8 @@
 import * as Location from 'expo-location';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Platform } from 'react-native';
+
+import { normalizeHeading, smoothHeading } from '@pomokat/shared';
 
 export type Fix = { lat: number; lng: number; accuracy: number };
 
@@ -30,6 +33,76 @@ export function useLivePosition(enabled: boolean): Fix | null {
     };
   }, [enabled]);
   return enabled ? fix : null;
+}
+
+/**
+ * Live-Kompass-Blickrichtung in Grad (0° = Nord, 90° = Ost, 180° = Süd, 270° = West).
+ * Geglättet über den kürzesten Kreisbogen mit kleiner Totzone gegen Sensorrauschen.
+ */
+export function useCompassHeading(enabled: boolean): number | null {
+  const [heading, setHeading] = useState<number | null>(null);
+  const smoothedRef = useRef<number | null>(null);
+  const emittedRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!enabled) {
+      smoothedRef.current = null;
+      emittedRef.current = null;
+      return;
+    }
+
+    const pushAngle = (raw: number) => {
+      if (!Number.isFinite(raw) || raw < 0) return;
+      const next = smoothHeading(smoothedRef.current, raw, 0.28);
+      smoothedRef.current = next;
+      const prev = emittedRef.current;
+      if (prev != null) {
+        let diff = Math.abs(next - prev);
+        if (diff > 180) diff = 360 - diff;
+        if (diff < 2) return;
+      }
+      emittedRef.current = next;
+      setHeading(Math.round(next));
+    };
+
+    if (Platform.OS === 'web') {
+      if (typeof window === 'undefined') return;
+      const onOrient = (e: Event) => {
+        const ev = e as DeviceOrientationEvent & { webkitCompassHeading?: number };
+        if (typeof ev.webkitCompassHeading === 'number' && ev.webkitCompassHeading >= 0) {
+          pushAngle(ev.webkitCompassHeading);
+        } else if (ev.alpha != null && Number.isFinite(ev.alpha)) {
+          pushAngle(normalizeHeading(360 - ev.alpha));
+        }
+      };
+      window.addEventListener('deviceorientationabsolute', onOrient as EventListener, true);
+      window.addEventListener('deviceorientation', onOrient as EventListener, true);
+      return () => {
+        window.removeEventListener('deviceorientationabsolute', onOrient as EventListener, true);
+        window.removeEventListener('deviceorientation', onOrient as EventListener, true);
+      };
+    }
+
+    let sub: Location.LocationSubscription | null = null;
+    let cancelled = false;
+    (async () => {
+      const cur = await Location.getForegroundPermissionsAsync();
+      if (!cur.granted || cancelled) return;
+      sub = await Location.watchHeadingAsync((h) => {
+        if (h.accuracy < 0) return;
+        const raw = h.trueHeading >= 0 ? h.trueHeading : h.magHeading;
+        pushAngle(raw);
+      });
+      if (cancelled) sub.remove();
+    })().catch(() => {});
+
+    return () => {
+      cancelled = true;
+      sub?.remove();
+    };
+  }, [enabled]);
+
+  return enabled ? heading : null;
 }
 
 /**

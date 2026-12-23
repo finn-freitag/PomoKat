@@ -1,16 +1,28 @@
-import { router } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { FlatList, ScrollView, View } from 'react-native';
+import { FlatList, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { TreeRow } from '@/components/domain';
-import { Button, Chip, EmptyState, Input, Row, T } from '@/components/ui';
+import { Button, Chip, EmptyState, haptic, Icon, Input, Row, T } from '@/components/ui';
 import { createTree, listTasks, listTreeSummaries } from '@/db/repo';
+import type { IconName } from '@/domain/constants';
+import { speciesDef } from '@/domain/constants';
 import type { TreeSummary } from '@/domain/types';
 import { MONTHS_SHORT } from '@/lib/date';
-import { isGoneStatus, matchesSearch, matchesTreeFilter, speciesFilterOptions, taskCounts, type SpeciesFilter } from '@pomokat/shared';
-import { speciesDef } from '@/domain/constants';
 import { useData } from '@/lib/store';
-import { colors, font, space } from '@/theme';
+import { useLivePosition } from '@/services/location';
+import {
+  isGoneStatus,
+  matchesSearch,
+  matchesTreeFilter,
+  sortTrees,
+  speciesFilterOptions,
+  taskCounts,
+  TREE_SORT_OPTIONS,
+  type SpeciesFilter,
+  type TreeSortMode,
+} from '@pomokat/shared';
+import { colors, font, radius, space, touch } from '@/theme';
 
 type Filter = 'all' | 'undetermined' | 'notCut3' | 'noPosition' | 'noVariety' | 'selfPick' | 'shared' | 'damaged' | 'habitat' | 'replant';
 
@@ -33,27 +45,35 @@ const FILTERS: { value: Filter; label: string; test: (t: TreeSummary) => boolean
 ];
 
 export default function TreesScreen() {
+  const focused = useIsFocused();
   const { data: trees = [], loading } = useData(() => listTreeSummaries());
   const { data: tasks = [] } = useData(() => listTasks());
   const openTasks = taskCounts(tasks);
+
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
+  const [sort, setSort] = useState<TreeSortMode>('meadow');
   const [month, setMonth] = useState<number | null>(null);
   const [species, setSpecies] = useState<SpeciesFilter>('all');
   const [showGone, setShowGone] = useState(false);
+
+  const userPos = useLivePosition(focused && Platform.OS !== 'web' && sort === 'nearby');
+
   const speciesOptions = useMemo(() => speciesFilterOptions(trees), [trees]);
   const goneCount = useMemo(() => trees.filter((t) => isGoneStatus(t.tree_status)).length, [trees]);
 
   const shown = useMemo(() => {
     const f = FILTERS.find((x) => x.value === filter)!;
-    return trees.filter(
+    const filtered = trees.filter(
       (t) =>
         f.test(t) &&
         matchesTreeFilter(t, { species, showGone: showGone || f.withGone }) &&
         (month == null || t.ripening_months.includes(month)) &&
         matchesSearch(q, t.label, t.varieties, t.variety_synonyms, t.meadow_name, t.short_id, t.notes, t.owner_name),
     );
-  }, [trees, q, filter, month, species, showGone]);
+    return sortTrees(filtered, sort, userPos);
+  }, [trees, q, filter, month, species, showGone, sort, userPos]);
+
   // Hauptmonate plus alle vorkommenden Reifemonate (Sorten können 1–12 haben) und der aktive Monat
   const monthChips = useMemo(
     () => [...new Set([7, 8, 9, 10, 11, ...trees.flatMap((t) => t.ripening_months), ...(month ? [month] : [])])].filter((m) => m >= 1 && m <= 12).sort((a, b) => a - b),
@@ -64,12 +84,32 @@ export default function TreesScreen() {
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <FlatList
         data={shown}
-        keyExtractor={(t) => t.id}
+        keyExtractor={(item) => item.tree.id}
         contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: 120 }}
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
           <View style={{ gap: space.md, marginBottom: space.sm }}>
-            <Input value={q} onChangeText={setQ} placeholder="Suchen: Nummer, Sorte, Fläche, ID …" autoCorrect={false} clearButtonMode="while-editing" />
+            <Row gap={space.sm}>
+              <Input
+                value={q}
+                onChangeText={setQ}
+                placeholder="Suchen: Nummer, Sorte, Fläche, ID …"
+                autoCorrect={false}
+                clearButtonMode="while-editing"
+                style={{ flex: 1 }}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="QR-Plakette scannen"
+                onPress={() => {
+                  haptic();
+                  router.push('/scan');
+                }}
+                style={({ pressed }) => [styles.qrBtn, pressed && { opacity: 0.7 }]}>
+                <Icon name="qrcode-scan" size={26} color={colors.primaryDark} />
+              </Pressable>
+            </Row>
+
             {openTasks.overdue || openTasks.due ? (
               <Button
                 title={`Pflegeplanung: ${[openTasks.overdue ? `${openTasks.overdue} überfällig` : null, openTasks.due ? `${openTasks.due} anstehend` : null].filter(Boolean).join(', ')}`}
@@ -78,6 +118,33 @@ export default function TreesScreen() {
                 onPress={() => router.push('/tasks')}
               />
             ) : null}
+
+            {/* Sortierung */}
+            <View style={{ gap: space.xs }}>
+              <T muted size={font.small}>
+                Sortieren nach
+              </T>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
+                {TREE_SORT_OPTIONS.map((opt) => (
+                  <Chip
+                    key={opt.value}
+                    label={opt.label}
+                    icon={opt.icon as IconName}
+                    selected={sort === opt.value}
+                    onPress={() => setSort(opt.value)}
+                  />
+                ))}
+              </ScrollView>
+              {sort === 'nearby' && !userPos ? (
+                <T muted size={font.small}>
+                  {Platform.OS === 'web'
+                    ? 'Standortmessung ist im Browser deaktiviert – auf dem Smartphone zeigt PomoKat hier die Live-Entfernung in Metern.'
+                    : 'GPS-Standort wird ermittelt …'}
+                </T>
+              ) : null}
+            </View>
+
+            {/* Filter */}
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
               {FILTERS.map((f) => (
                 <Chip key={f.value} label={f.label} selected={filter === f.value} onPress={() => setFilter(f.value)} />
@@ -124,13 +191,39 @@ export default function TreesScreen() {
             <EmptyState
               icon="tree-outline"
               title={trees.length ? 'Keine Treffer' : 'Noch keine Bäume'}
-              text={trees.length ? 'Filter oder Suche anpassen.' : 'Auf der Karte „Baum setzen“ tippen, um den ersten Baum zu erfassen.'}
-              action={!trees.length ? <Button title="Zur Karte" icon="map" onPress={() => router.navigate('/')} /> : undefined}
+              text={trees.length ? 'Filter oder Suche anpassen.' : 'Auf der Karte „Baum setzen“ tippen oder vorhandene Bestandsdaten importieren.'}
+              action={
+                !trees.length ? (
+                  <Row gap={space.sm} wrap>
+                    <Button title="Zur Karte" icon="map" onPress={() => router.navigate('/')} />
+                    <Button title="Importieren" icon="file-import-outline" variant="secondary" onPress={() => router.push('/import')} />
+                  </Row>
+                ) : undefined
+              }
             />
           )
         }
-        renderItem={({ item }) => <TreeRow t={item} onPress={() => router.push(`/tree/${item.id}`)} />}
+        renderItem={({ item }) => (
+          <TreeRow
+            t={item.tree}
+            distanceM={sort === 'nearby' ? item.distanceM : null}
+            onPress={() => router.push(`/tree/${item.tree.id}`)}
+          />
+        )}
       />
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  qrBtn: {
+    width: touch.min,
+    minHeight: touch.min,
+    borderRadius: radius.md,
+    borderWidth: 2,
+    borderColor: colors.text,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});

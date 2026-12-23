@@ -5,15 +5,18 @@ import { useState } from 'react';
 import { Alert, Platform, Pressable, View } from 'react-native';
 
 import { CloudSection } from '@/components/CloudSection';
-import { Button, Card, Field, Icon, Input, KeyValue, Row, Screen, SectionTitle, T, Toggle } from '@/components/ui';
-import { clearOfflineRegions, getSettings, getStats, listOfflineRegions, listTreeSummaries, setSetting, type Settings } from '@/db/repo';
+import { useToast } from '@/components/Toast';
+import { Button, Card, ChoiceGroup, confirmDestructive, Field, Icon, Input, KeyValue, Row, Screen, SectionTitle, T, Toggle } from '@/components/ui';
+import { clearOfflineRegions, getSettings, getStats, listMeadows, listOfflineRegions, listTreeSummaries, setSetting, type Settings } from '@/db/repo';
 import { speciesDef } from '@/domain/constants';
+import { goToMap } from '@/lib/nav';
 import { useData } from '@/lib/store';
 import { cacheSizeBytes, clearTileCache } from '@/map/tileCache';
-import { resolveTileSource, TILE_SOURCES } from '@/map/tileSources';
-import { filterTrees, formatBytes, isRegionComplete, isValidTileTemplate, speciesCounts } from '@pomokat/shared';
-import { exportBackup, exportCSV, exportGeoJSON, exportGPX, exportGraftCSV, exportKML } from '@/services/export';
-import { getQueueState, type QueueState } from '@/services/uploadQueue';
+import { buildCustomWmsUrl, parseCustomWmsUrl, resolveTileSource, splitCustomWmsInput, STATE_DOP_SOURCES, TILE_SOURCES } from '@/map/tileSources';
+import { filterTrees, formatBytes, isRegionComplete, isValidTileTemplate, isValidXyzTemplate, speciesCounts } from '@pomokat/shared';
+import { createDemoMeadow, removeDemoMeadow } from '@/services/demoMeadow';
+import { exportBackup, exportCSV, exportGeoJSON, exportGPX, exportGraftCSV, exportKML, exportZipBackup } from '@/services/export';
+import { useQueueState, type QueueState } from '@/services/uploadQueue';
 import { colors, font, radius, space } from '@/theme';
 
 const QUEUE_TEXT: Record<QueueState['reason'], string> = {
@@ -32,28 +35,69 @@ export default function SettingsScreen() {
 
 function SettingsForm({ s }: { s: Settings }) {
   const focused = useIsFocused();
+  const toast = useToast();
   const { data: stats } = useData(getStats);
   const { data: allTrees = [] } = useData(() => listTreeSummaries());
+  const { data: meadows = [] } = useData(listMeadows);
   const { data: offlineRegions = [] } = useData(listOfflineRegions);
   const bySpecies = speciesCounts(filterTrees(allTrees, {}));
-  const { data: queue } = useData(getQueueState);
+  const queue = useQueueState();
+  const [zipBusy, setZipBusy] = useState(false);
+  const parsedWms = parseCustomWmsUrl(s.customTileUrl);
   const [name, setName] = useState(s.userName);
-  const [customUrl, setCustomUrl] = useState(s.customTileUrl);
+  const [customKind, setCustomKind] = useState<'xyz' | 'wms'>(parsedWms ? 'wms' : 'xyz');
+  const [customUrl, setCustomUrl] = useState(parsedWms ? '' : s.customTileUrl);
+  const [wmsBaseUrl, setWmsBaseUrl] = useState(parsedWms ? parsedWms.baseUrl : '');
+  const [wmsLayers, setWmsLayers] = useState(parsedWms ? parsedWms.layers : '');
+  const [wmsFormat, setWmsFormat] = useState<'image/jpeg' | 'image/png'>(parsedWms?.format ?? 'image/jpeg');
+  const [showAllDops, setShowAllDops] = useState(false);
   const { data: cacheBytes = 0, reload: reloadCache } = useData(async () => (Platform.OS === 'web' ? 0 : cacheSizeBytes()), [focused]);
   const source = resolveTileSource(s.tileSource, s.customTileUrl);
 
   const completeRegions = offlineRegions.filter(isRegionComplete).length;
 
-  /** Eigene Kachel-URL nur übernehmen, wenn sie gültig ist (https, {z}/{x}/{y}) – sonst bleibt die Karte schwarz. */
-  function saveCustomUrl() {
+  /** Eigene XYZ-URL speichern (nur gültige HTTPS-Vorlage mit {z}/{x}/{y}). */
+  function saveCustomXyzUrl() {
     const url = customUrl.trim();
-    if (url === s.customTileUrl) return;
-    if (url && !isValidTileTemplate(url)) {
-      Alert.alert('Kachel-URL ungültig', 'Die URL muss mit https:// beginnen und die Platzhalter {z}, {x} und {y} enthalten.');
-      setCustomUrl(s.customTileUrl);
+    if (!url) {
+      if (s.customTileUrl && !parsedWms) setSetting('customTileUrl', '');
       return;
     }
-    setSetting('customTileUrl', url);
+    if (!isValidXyzTemplate(url)) {
+      Alert.alert('Kachel-URL ungültig', 'Die XYZ-URL muss mit https:// beginnen und die Platzhalter {z}, {x} und {y} enthalten.');
+      return;
+    }
+    if (url !== s.customTileUrl) setSetting('customTileUrl', url);
+  }
+
+  function onWmsBaseChange(text: string) {
+    const split = splitCustomWmsInput(text);
+    if (split.layers && !wmsLayers.trim()) {
+      setWmsBaseUrl(split.baseUrl);
+      setWmsLayers(split.layers);
+      setWmsFormat(split.format);
+    } else {
+      setWmsBaseUrl(text);
+    }
+  }
+
+  /** Eigene WMS-Quelle prüfen und speichern. */
+  function saveCustomWms() {
+    const rawBase = wmsBaseUrl.trim();
+    if (/\{bbox(?:-epsg-3857)?\}/i.test(rawBase)) {
+      if (!isValidTileTemplate(rawBase)) {
+        Alert.alert('WMS-URL ungültig', 'Bitte eine gültige https://-WMS-URL ohne Leerzeichen eingeben.');
+        return;
+      }
+      setSetting('customTileUrl', rawBase);
+      return;
+    }
+    const built = buildCustomWmsUrl(rawBase, wmsLayers, wmsFormat);
+    if (!built || !isValidTileTemplate(built)) {
+      Alert.alert('WMS-Angaben unvollständig', 'Bitte eine gültige https://-WMS-URL und mindestens einen Layer-Namen eingeben.');
+      return;
+    }
+    setSetting('customTileUrl', built);
   }
 
   return (
@@ -74,7 +118,11 @@ function SettingsForm({ s }: { s: Settings }) {
 
       <SectionTitle>Luftbild</SectionTitle>
       <View style={{ gap: space.sm }}>
-        {[...TILE_SOURCES, { id: 'custom', name: 'Eigene Kachel-URL', description: 'XYZ-Vorlage mit {z}/{x}/{y}' }].map((t) => {
+        {[
+          ...TILE_SOURCES.filter((t) => !t.id.endsWith('_dop')),
+          ...STATE_DOP_SOURCES.filter((t) => showAllDops || s.tileSource === t.id),
+          { id: 'custom', name: 'Eigene Kartenquelle (XYZ / WMS)', description: 'Eigener Kachelserver ({z}/{x}/{y}) oder WMS-Dienst' },
+        ].map((t) => {
           const sel = s.tileSource === t.id;
           return (
             <Pressable
@@ -96,13 +144,67 @@ function SettingsForm({ s }: { s: Settings }) {
             </Pressable>
           );
         })}
+        <Button
+          title={
+            showAllDops
+              ? 'Amtliche Bundesländer-DOPs einklappen'
+              : `Amtliche Orthophotos wählen (${STATE_DOP_SOURCES.map((d) => d.shortName).join(', ')})`
+          }
+          icon={showAllDops ? 'chevron-up' : 'layers-outline'}
+          variant="secondary"
+          onPress={() => setShowAllDops((v) => !v)}
+        />
         {s.tileSource === 'custom' ? (
-          <Field label="Kachel-URL" hint="z. B. https://example.org/tiles/{z}/{x}/{y}.jpg">
-            <Input value={customUrl} onChangeText={setCustomUrl} onBlur={saveCustomUrl} autoCapitalize="none" autoCorrect={false} keyboardType="url" />
-          </Field>
+          <Card>
+            <Field label="Quellentyp">
+              <ChoiceGroup
+                options={[
+                  { value: 'xyz', label: 'XYZ-Kacheln', icon: 'grid' },
+                  { value: 'wms', label: 'WMS-Dienst', icon: 'layers-outline' },
+                ]}
+                value={customKind}
+                onChange={(v) => v && setCustomKind(v)}
+              />
+            </Field>
+            {customKind === 'xyz' ? (
+              <Field label="Kachel-URL (XYZ)" hint="HTTPS mit {z}/{x}/{y}, z. B. https://example.org/tiles/{z}/{x}/{y}.jpg">
+                <Input value={customUrl} onChangeText={setCustomUrl} onBlur={saveCustomXyzUrl} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="https://example.org/tiles/{z}/{x}/{y}.jpg" />
+                <Button title="XYZ-Quelle übernehmen" icon="check" variant="secondary" compact onPress={saveCustomXyzUrl} />
+              </Field>
+            ) : (
+              <View style={{ gap: space.sm }}>
+                <Field label="WMS-Dienst-URL" hint="HTTPS-Basis-URL (oder GetCapabilities-/GetMap-URL einfügen)">
+                  <Input value={wmsBaseUrl} onChangeText={onWmsBaseChange} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="https://example.org/ows/wms" />
+                </Field>
+                {!/\{bbox(?:-epsg-3857)?\}/i.test(wmsBaseUrl) ? (
+                  <>
+                    <Field label="WMS-Layer" hint="Technischer Layer-Name des Dienstes, z. B. nw_dop_rgb oder dop20">
+                      <Input value={wmsLayers} onChangeText={setWmsLayers} autoCapitalize="none" autoCorrect={false} placeholder="Layer-Name" />
+                    </Field>
+                    <Field label="Bildformat">
+                      <ChoiceGroup
+                        options={[
+                          { value: 'image/jpeg', label: 'JPEG (Luftbild)' },
+                          { value: 'image/png', label: 'PNG (transparent)' },
+                        ]}
+                        value={wmsFormat}
+                        onChange={(v) => v && setWmsFormat(v)}
+                      />
+                    </Field>
+                  </>
+                ) : null}
+                <Button title="WMS-Quelle übernehmen" icon="check" onPress={saveCustomWms} />
+                {parsedWms ? (
+                  <T size={font.small} style={{ color: colors.primaryDark }}>
+                    Aktiv: {parsedWms.baseUrl}{parsedWms.layers ? ` · Layer „${parsedWms.layers}“` : ''}
+                  </T>
+                ) : null}
+              </View>
+            )}
+          </Card>
         ) : null}
         <T muted size={font.small}>
-          Hinweis: Kartenkacheln werden direkt vom gewählten Anbieter geladen (dabei wird technisch bedingt deine IP-Adresse übermittelt; Esri hat seinen Sitz in den USA, NRW/Bayern-DOP laufen auf Servern deutscher Behörden).
+          Hinweis: Kartenkacheln werden direkt vom gewählten Anbieter geladen (dabei wird technisch bedingt deine IP-Adresse übermittelt; Esri hat seinen Sitz in den USA, die amtlichen DOP-Dienste der Bundesländer laufen auf Servern deutscher Behörden).
         </T>
       </View>
 
@@ -167,9 +269,44 @@ function SettingsForm({ s }: { s: Settings }) {
       <CloudSection />
 
       <SectionTitle>Daten</SectionTitle>
-      <Button title="Sortenkatalog" icon="food-apple-outline" variant="secondary" onPress={() => router.push('/varieties')} />
-      <Button title="Pflegeplanung" icon="calendar-clock" variant="secondary" onPress={() => router.push('/tasks')} />
-      <T muted size={font.small}>Export (eigene und geteilte Bäume, genaue Positionen, lesbare Statusnamen):</T>
+      <Row gap={space.sm}>
+        <Button title="Sortenkatalog" icon="food-apple-outline" variant="secondary" onPress={() => router.push('/varieties')} style={{ flex: 1 }} />
+        <Button title="Pflegeplanung" icon="calendar-clock" variant="secondary" onPress={() => router.push('/tasks')} style={{ flex: 1 }} />
+      </Row>
+      <Button
+        title="QR-Plakette scannen"
+        icon="qrcode-scan"
+        variant="secondary"
+        onPress={() => router.push('/scan')}
+      />
+
+      <T muted size={font.small}>Import & Wiederherstellung (GeoJSON, CSV, KML, GPX, JSON- & ZIP-Backup):</T>
+      <Button
+        title="Daten oder Sicherung importieren"
+        icon="file-import-outline"
+        onPress={() => router.push('/import')}
+      />
+
+      <T muted size={font.small}>Datensicherung:</T>
+      <Button
+        title={zipBusy ? 'Erstelle ZIP-Archiv …' : 'Komplett-Backup inkl. Fotos (ZIP)'}
+        icon="folder-zip-outline"
+        loading={zipBusy}
+        onPress={async () => {
+          setZipBusy(true);
+          try {
+            const { photoCount } = await exportZipBackup();
+            toast({ message: `ZIP-Backup erstellt (${photoCount} ${photoCount === 1 ? 'Foto' : 'Fotos'} eingebettet)` });
+          } catch (e) {
+            Alert.alert('ZIP-Backup', e instanceof Error ? e.message : String(e));
+          } finally {
+            setZipBusy(false);
+          }
+        }}
+      />
+      <Button title="Datensicherung ohne Fotos (JSON)" icon="database-export-outline" variant="secondary" onPress={() => exportBackup()} />
+
+      <T muted size={font.small}>Export für GIS, Tabellenkalkulation & Behörden:</T>
       <Row gap={space.sm}>
         <Button title="CSV je Baum" icon="file-delimited-outline" variant="secondary" onPress={() => exportCSV()} style={{ flex: 1 }} />
         <Button title="CSV je Sorte" icon="file-delimited-outline" variant="secondary" onPress={() => exportGraftCSV()} style={{ flex: 1 }} />
@@ -179,7 +316,47 @@ function SettingsForm({ s }: { s: Settings }) {
         <Button title="KML" icon="earth" variant="secondary" onPress={() => exportKML()} style={{ flex: 1 }} />
         <Button title="GPX" icon="map-marker-path" variant="secondary" onPress={() => exportGPX()} style={{ flex: 1 }} />
       </Row>
-      <Button title="Datensicherung (JSON)" icon="database-export-outline" variant="secondary" onPress={() => exportBackup()} />
+
+      <T muted size={font.small}>Einführung & Beispielbestand:</T>
+      {s.demoMeadowId && meadows.some((m) => m.id === s.demoMeadowId) ? (
+        <Button
+          title="Beispielwiese wieder entfernen"
+          icon="delete-outline"
+          variant="danger"
+          onPress={() =>
+            confirmDestructive(
+              'Beispielwiese entfernen?',
+              'Die Demo-Wiese und ihre Beispielbäume werden von diesem Gerät gelöscht.',
+              'Entfernen',
+              async () => {
+                await removeDemoMeadow();
+                toast({ message: 'Beispielwiese entfernt' });
+              },
+            )
+          }
+        />
+      ) : (
+        <Row gap={space.sm}>
+          <Button
+            title="Beispielwiese laden"
+            icon="sprout"
+            variant="secondary"
+            style={{ flex: 1 }}
+            onPress={async () => {
+              const { meadowId } = await createDemoMeadow();
+              toast({ message: 'Beispielwiese angelegt' });
+              goToMap({ focusMeadow: meadowId });
+            }}
+          />
+          <Button
+            title="Einführung zeigen"
+            icon="compass-outline"
+            variant="secondary"
+            style={{ flex: 1 }}
+            onPress={() => goToMap({ onboarding: '1' })}
+          />
+        </Row>
+      )}
 
       <SectionTitle>Datenschutz & Rechtliches</SectionTitle>
       <Card>
