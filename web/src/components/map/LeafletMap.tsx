@@ -93,7 +93,12 @@ export default function LeafletMap(props: Props) {
         return tileUrl(src, coords.z, coords.x, coords.y);
       },
     });
-    s.tiles = new (Layer as unknown as new (u: string, o: Leaflet.TileLayerOptions) => Leaflet.TileLayer)('', { maxNativeZoom: src.maxNativeZoom, maxZoom: 22, attribution: esc(src.attribution) }) as Leaflet.Layer;
+    s.tiles = new (Layer as unknown as new (u: string, o: Leaflet.TileLayerOptions) => Leaflet.TileLayer)('', {
+      maxNativeZoom: src.maxNativeZoom,
+      maxZoom: 22,
+      attribution: esc(src.attribution),
+      referrerPolicy: 'no-referrer',
+    }) as Leaflet.Layer;
     s.tiles.addTo(map);
     (s.tiles as Leaflet.TileLayer).bringToBack();
   }

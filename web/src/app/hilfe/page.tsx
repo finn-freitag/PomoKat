@@ -218,7 +218,7 @@ export default function HelpPage() {
               technischen Details auf der Selbsthosten-Seite.
             </p>
             <div className="row" style={{ marginTop: 4 }}>
-              <a className="btn" href={`${repo}/issues`} rel="noopener">
+              <a className="btn" href={`${repo}/issues`} rel="noopener noreferrer">
                 <Icon name="github" size={20} /> Frage oder Fehler auf GitHub melden
               </a>
               <Link className="btn secondary" href="/selbsthosten">

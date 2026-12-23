@@ -14,6 +14,6 @@ export async function GET(req: Request) {
   if (!r) return Response.json({ error: 'Fläche nicht gefunden' }, { status: 404 });
   const slug = r.meadow.name.normalize('NFKD').replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'flaeche';
   return new Response(r.csv, {
-    headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="massnahmen-${slug}-${exportStamp()}.csv"` },
+    headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="massnahmen-${slug}-${exportStamp()}.csv"`, 'Cache-Control': 'no-store' },
   });
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { DEFAULT_VISIBILITY } from '../src/constants';
+import { DEFAULT_PROFILE, normalizeProfile } from '../src/profile';
 import { publicMeadowShape, publicTreePosition, resolveSelfPick, resolveVisibility, sanitizeVisibility } from '../src/visibility';
 
 describe('Sichtbarkeit', () => {
@@ -59,5 +60,14 @@ describe('Öffentliche Position', () => {
     expect(publicMeadowShape('approx', poly).polygon).toBeNull();
     expect(publicMeadowShape('exact', poly).polygon).toHaveLength(4);
     expect(publicMeadowShape('hidden', poly).center).toBeNull();
+  });
+});
+
+describe('Profil (Privacy by Default)', () => {
+  it('neue und ungesetzte Profile sind standardmäßig komplett privat (hidden)', () => {
+    expect(DEFAULT_PROFILE.mode).toBe('hidden');
+    expect(normalizeProfile(null).mode).toBe('hidden');
+    expect(normalizeProfile({}).mode).toBe('hidden');
+    expect(normalizeProfile({ mode: 'public' }).mode).toBe('public');
   });
 });

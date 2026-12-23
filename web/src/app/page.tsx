@@ -108,7 +108,7 @@ export default async function Home() {
               Fotos – komplett offline in der Android-App und auf Wunsch gemeinsam in der Cloud.
             </p>
             <div className="row" style={{ marginTop: 26 }}>
-              <a className="btn big btn-accent" href={apk.url}>
+              <a className="btn big btn-accent" href={apk.url} rel="noopener noreferrer">
                 <Icon name="download" /> Android-App laden{apk.version ? ` (${apk.version})` : ''}
               </a>
               {env.allowSignup ? (

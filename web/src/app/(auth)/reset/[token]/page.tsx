@@ -4,7 +4,7 @@ import { ActionForm, SubmitButton } from '@/components/forms';
 import { PASSWORD_MIN } from '@/lib/auth/password';
 import { resetAction } from '../../actions';
 
-export const metadata = { title: 'Neues Passwort' };
+export const metadata = { title: 'Neues Passwort', robots: { index: false } };
 
 export default async function ResetPage(props: PageProps<'/reset/[token]'>) {
   const { token } = await props.params;

@@ -1,4 +1,5 @@
 import Constants from 'expo-constants';
+import * as Linking from 'expo-linking';
 import { router, useIsFocused } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Platform, Pressable, View } from 'react-native';
@@ -100,6 +101,9 @@ function SettingsForm({ s }: { s: Settings }) {
             <Input value={customUrl} onChangeText={setCustomUrl} onBlur={saveCustomUrl} autoCapitalize="none" autoCorrect={false} keyboardType="url" />
           </Field>
         ) : null}
+        <T muted size={font.small}>
+          Hinweis: Kartenkacheln werden direkt vom gewählten Anbieter geladen (dabei wird technisch bedingt deine IP-Adresse übermittelt; Esri hat seinen Sitz in den USA, NRW/Bayern-DOP laufen auf Servern deutscher Behörden).
+        </T>
       </View>
 
       {Platform.OS !== 'web' ? (
@@ -176,6 +180,19 @@ function SettingsForm({ s }: { s: Settings }) {
         <Button title="GPX" icon="map-marker-path" variant="secondary" onPress={() => exportGPX()} style={{ flex: 1 }} />
       </Row>
       <Button title="Datensicherung (JSON)" icon="database-export-outline" variant="secondary" onPress={() => exportBackup()} />
+
+      <SectionTitle>Datenschutz & Rechtliches</SectionTitle>
+      <Card>
+        <T muted size={font.small}>
+          Ohne Cloud-Anmeldung bleiben alle Daten ausschließlich lokal auf deinem Gerät (kein Tracking, keine Werbung). EXIF-/GPS-Metadaten werden beim Speichern von Fotos entfernt. Standort (GPS), Kamera und Mikrofon (Diktierfunktion) werden nur auf deinen Wunsch genutzt.
+        </T>
+        {s.cloudUrl ? (
+          <Row gap={space.sm}>
+            <Button title="Datenschutz (Server)" icon="shield-check-outline" variant="secondary" onPress={() => Linking.openURL(`${s.cloudUrl}/datenschutz`)} style={{ flex: 1 }} />
+            <Button title="Impressum" icon="information-outline" variant="secondary" onPress={() => Linking.openURL(`${s.cloudUrl}/impressum`)} style={{ flex: 1 }} />
+          </Row>
+        ) : null}
+      </Card>
 
       <T muted size={font.small} style={{ textAlign: 'center', marginTop: space.lg }}>
         PomoKat {Constants.expoConfig?.version ?? ''} · Open Source · ohne Anmeldung bleiben alle Daten auf deinem Gerät

@@ -1,12 +1,12 @@
 import { sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { changeEmail, loginWithLimits, signup, syncConfiguredAdmin, verifyEmailToken } from '@/lib/accounts';
+import { changeEmail, deleteAccountById, loginWithLimits, signup, syncConfiguredAdmin, verifyEmailToken } from '@/lib/accounts';
 import { randomToken, sha256 } from '@/lib/auth/crypto';
 import { resetRateLimits } from '@/lib/auth/rateLimit';
 import { safeNext } from '@/lib/auth/redirect';
-import { clientIpFrom } from '@/lib/auth/request';
-import { authenticateToken, createAppSession, createWebSession, refreshAppSession } from '@/lib/auth/sessions';
+import { clientIpFrom, maskIp } from '@/lib/auth/request';
+import { authenticateToken, createAppSession, createWebSession, listSessions, purgeExpiredEmailTokens, purgeExpiredSessions, refreshAppSession } from '@/lib/auth/sessions';
 import { db, sqlClient } from '@/lib/db';
 import { env } from '@/lib/env';
 import { ch, makeUser, push, resetDb, share, uuid } from './helpers';
@@ -37,6 +37,16 @@ describe('Client-IP hinter Reverse-Proxy', () => {
   });
   it('ohne Proxy (0 Hops) werden Header ignoriert', () => {
     expect(clientIpFrom(new Headers({ 'x-forwarded-for': '1.2.3.4', 'x-real-ip': '1.2.3.4' }), 0)).toBe('0.0.0.0');
+  });
+  it('IP-Adressen werden für Sitzungen gekürzt (IPv4 /24, IPv6 /48)', () => {
+    expect(maskIp('203.0.113.77')).toBe('203.0.113.0');
+    expect(maskIp('::ffff:198.51.100.42')).toBe('198.51.100.0');
+    expect(maskIp('2001:0db8:85a3:0001:0002:8a2e:0370:7334')).toBe('2001:db8:85a3::');
+    expect(maskIp('2001:db8::1')).toBe('2001:db8:0::');
+    expect(maskIp('::1')).toBe('::');
+    expect(maskIp('0.0.0.0')).toBeNull();
+    expect(maskIp(null)).toBeNull();
+    expect(maskIp('ungueltig')).toBeNull();
   });
 });
 
@@ -155,12 +165,42 @@ describe('Sitzungen', () => {
 
   it('absolute Höchstdauer von Sitzungen', async () => {
     const u = await makeUser('anna');
-    const w = await createWebSession({ userId: u.id });
-    const a = await createAppSession({ userId: u.id });
+    const w = await createWebSession({ userId: u.id, ip: '203.0.113.55' });
+    const a = await createAppSession({ userId: u.id, ip: '2001:db8:abcd:1234::9' });
+    const active = await listSessions(u.id);
+    expect(active.map((s) => s.ip).sort()).toEqual(['2001:db8:abcd::', '203.0.113.0']);
     expect(await authenticateToken(w.token, 'web')).not.toBeNull();
     await db.execute(sql`UPDATE sessions SET created_at = now() - interval '181 days'`);
     expect(await authenticateToken(w.token, 'web')).toBeNull();
     expect(await refreshAppSession(a.refresh_token)).toBeNull();
+    expect(await purgeExpiredSessions()).toBe(2);
+    expect(await db.execute(sql`SELECT id FROM sessions`)).toHaveLength(0);
+  });
+
+  it('abgelaufene E-Mail-Tokens werden bei Bereinigung gelöscht', async () => {
+    const u = await makeUser('anna');
+    await emailToken(u.id, 'anna@example.test');
+    await db.execute(sql`UPDATE email_tokens SET expires_at = now() - interval '1 minute'`);
+    expect(await purgeExpiredEmailTokens()).toBe(1);
+    expect(await db.execute(sql`SELECT token_hash FROM email_tokens`)).toHaveLength(0);
+  });
+});
+
+describe('Kontolöschung (Art. 17 DSGVO)', () => {
+  it('anonymisiert created_by und user_name in geteilten Einträgen anderer Konten', async () => {
+    const anna = await makeUser('anna');
+    const bernd = await makeUser('bernd');
+    const t = uuid(), l = uuid();
+    await push(anna, ch('trees', t, { short_id: 'abc12', label: '1' }));
+    await share(anna, bernd, 'tree', t, 'edit');
+    await push(bernd, ch('logs', l, { tree_id: t, type: 'kontrolle', date: '2026-05-01', notes: 'Alles ok' }));
+    const [before] = await db.execute<{ created_by: string | null; user_name: string | null }>(sql`SELECT created_by, user_name FROM logs WHERE id = ${l}`);
+    expect(before.created_by).toBe(bernd.id);
+    expect(before.user_name).toBe('bernd');
+    const del = await deleteAccountById(bernd.id);
+    expect(del).not.toBeNull();
+    const [after] = await db.execute<{ created_by: string | null; user_name: string | null; notes: string }>(sql`SELECT created_by, user_name, notes FROM logs WHERE id = ${l}`);
+    expect(after).toEqual({ created_by: null, user_name: null, notes: 'Alles ok' });
   });
 });
 

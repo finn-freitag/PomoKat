@@ -2,28 +2,41 @@
  * Einfaches Rate-Limiting im Speicher (gleitendes Fenster).
  * Reicht für eine einzelne Instanz; bei mehreren Instanzen wäre ein
  * gemeinsamer Speicher (z. B. Postgres/Redis) nötig.
+ * Abgelaufene Einträge (inkl. IP-Schlüsseln) werden regelmäßig geleert.
  */
-const buckets = new Map<string, number[]>();
+const buckets = new Map<string, { times: number[]; windowMs: number }>();
+
+function sweepExpired(now = Date.now()) {
+  for (const [k, b] of buckets) {
+    if (!b.times.some((t) => now - t < b.windowMs)) buckets.delete(k);
+  }
+}
+
+// Alle 30 Minuten abgelaufene Rate-Limit-Einträge (inkl. IPs) aus dem Speicher entfernen
+if (typeof setInterval === 'function') {
+  setInterval(() => sweepExpired(), 30 * 60_000).unref?.();
+}
 
 export function rateLimit(key: string, limit: number, windowMs: number): { ok: boolean; retryAfterSec: number } {
   const now = Date.now();
-  const arr = (buckets.get(key) ?? []).filter((t) => now - t < windowMs);
+  const prev = buckets.get(key)?.times ?? [];
+  const arr = prev.filter((t) => now - t < windowMs);
   if (arr.length >= limit) {
-    buckets.set(key, arr);
+    buckets.set(key, { times: arr, windowMs });
     return { ok: false, retryAfterSec: Math.ceil((windowMs - (now - arr[0])) / 1000) };
   }
   arr.push(now);
-  buckets.set(key, arr);
-  if (buckets.size > 10000) {
-    for (const [k, v] of buckets) if (!v.some((t) => now - t < windowMs)) buckets.delete(k);
-  }
+  buckets.set(key, { times: arr, windowMs });
+  if (buckets.size > 10000) sweepExpired(now);
   return { ok: true, retryAfterSec: 0 };
 }
 
 /** Nur prüfen, ob das Limit erreicht ist (zählt nicht mit). */
 export function rateCheck(key: string, limit: number, windowMs: number): { ok: boolean; retryAfterSec: number } {
   const now = Date.now();
-  const arr = (buckets.get(key) ?? []).filter((t) => now - t < windowMs);
+  const prev = buckets.get(key)?.times ?? [];
+  const arr = prev.filter((t) => now - t < windowMs);
+  if (arr.length === 0) buckets.delete(key);
   if (arr.length >= limit) return { ok: false, retryAfterSec: Math.ceil((windowMs - (now - arr[0])) / 1000) };
   return { ok: true, retryAfterSec: 0 };
 }
@@ -31,12 +44,11 @@ export function rateCheck(key: string, limit: number, windowMs: number): { ok: b
 /** Ein Ereignis (z. B. einen fehlgeschlagenen Login) zählen. */
 export function rateRecord(key: string, windowMs: number) {
   const now = Date.now();
-  const arr = (buckets.get(key) ?? []).filter((t) => now - t < windowMs);
+  const prev = buckets.get(key)?.times ?? [];
+  const arr = prev.filter((t) => now - t < windowMs);
   arr.push(now);
-  buckets.set(key, arr);
-  if (buckets.size > 10000) {
-    for (const [k, v] of buckets) if (!v.some((t) => now - t < windowMs)) buckets.delete(k);
-  }
+  buckets.set(key, { times: arr, windowMs });
+  if (buckets.size > 10000) sweepExpired(now);
 }
 
 export const LIMITS = {

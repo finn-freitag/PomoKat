@@ -83,24 +83,26 @@ export type SendResult = { ok: boolean; sent: number; failed: string[]; error?: 
  * Gesperrte Konten erhalten keine Mails. Jede Person bekommt eine eigene Mail
  * (keine sichtbaren Empfängerlisten), Platzhalter werden pro Person ersetzt.
  */
-export async function sendAdminMail(m: Msg, target: 'all' | 'selected' | 'me', ids: string[] = []): Promise<SendResult> {
+export async function sendAdminMail(m: Msg, target: 'all' | 'selected' | 'me', ids: string[] = [], verifiedOnly = false): Promise<SendResult> {
   const me = await requireAdmin();
   if (!mailEnabled()) return { ok: false, sent: 0, failed: [], error: 'Der E-Mail-Versand ist nicht eingerichtet (SMTP_HOST).' };
   const msg = clean(m);
   const err = check(msg);
   if (err) return { ok: false, sent: 0, failed: [], error: err };
+  const verifiedSql = verifiedOnly ? sql`AND email_verified_at IS NOT NULL` : sql``;
   let recipients: Recipient[];
   if (target === 'me') {
     recipients = await db.execute<Recipient>(sql`SELECT id, email, display_name, username FROM users WHERE id = ${me.id}`);
   } else if (target === 'all') {
-    recipients = await db.execute<Recipient>(sql`SELECT id, email, display_name, username FROM users WHERE disabled_at IS NULL ORDER BY created_at`);
+    recipients = await db.execute<Recipient>(sql`SELECT id, email, display_name, username FROM users WHERE disabled_at IS NULL ${verifiedSql} ORDER BY created_at`);
   } else {
     const valid = ids.filter(isUuid).slice(0, 5000);
     if (!valid.length) return { ok: false, sent: 0, failed: [], error: 'Bitte mindestens ein Konto auswählen.' };
     recipients = await db.execute<Recipient>(
-      sql`SELECT id, email, display_name, username FROM users WHERE disabled_at IS NULL AND id IN (${sql.join(valid.map((i) => sql`${i}`), sql`, `)}) ORDER BY created_at`,
+      sql`SELECT id, email, display_name, username FROM users WHERE disabled_at IS NULL ${verifiedSql} AND id IN (${sql.join(valid.map((i) => sql`${i}`), sql`, `)}) ORDER BY created_at`,
     );
   }
+  if (!recipients.length) return { ok: false, sent: 0, failed: [], error: 'Keine passenden Empfänger gefunden.' };
   const ctx = await getMailCtx();
   let sent = 0;
   const failed: string[] = [];
@@ -109,7 +111,7 @@ export async function sendAdminMail(m: Msg, target: 'all' | 'selected' | 'me', i
       await sendMail(r.email, adminEmail(r, msg, ctx));
       sent++;
     } catch (e) {
-      console.warn('[PomoKat] Admin-Mail fehlgeschlagen an', r.username, e);
+      console.warn('[PomoKat] Admin-Mail fehlgeschlagen an', r.username, (e as Error).message);
       failed.push(r.username);
     }
   }

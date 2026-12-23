@@ -1,0 +1,122 @@
+# Datenschutzerklärung
+
+> **Hinweis für Betreiber (diesen Absatz vor Veröffentlichung entfernen):**
+> Diese Vorlage ist auf den tatsächlichen Funktionsumfang der PomoKat-Cloud und der PomoKat-App abgestimmt. Bitte alle Platzhalter in `[eckigen Klammern]` durch eure Angaben ersetzen, nicht genutzte optionale Bausteine (z. B. SMTP oder S3) streichen und die Erklärung per `PRIVACY_MARKDOWN_FILE` einbinden. Diese Vorlage ersetzt keine Rechtsberatung.
+
+## 1. Verantwortlicher
+
+Verantwortlich für die Datenverarbeitung auf dieser PomoKat-Instanz im Sinne der Datenschutz-Grundverordnung (DSGVO) ist:
+
+**[Name / Verein / Kommune]**  
+**[Straße Hausnummer]**  
+**[PLZ Ort, Land]**  
+**E-Mail:** [datenschutz@example.org]  
+**[Optional: Telefon / Datenschutzbeauftragte*r]**
+
+## 2. Grundsätze dieser Anwendung
+
+PomoKat ist eine datensparsame Open-Source-Software zur Dokumentation von Streuobstwiesen:
+
+- **Kein Tracking, keine Werbung, keine Analyse-Tools** (z. B. kein Google Analytics, keine Werbe-Pixel).
+- **Keine externen Schriftarten oder CDNs:** Schriften, Icons und Skripte werden lokal ausgeliefert.
+- **Privat als Standard:** Neue Benutzerprofile, Flächen und Bäume sind standardmäßig privat und für Fremde nicht sichtbar.
+
+## 3. Bereitstellung der Website und Server-Logfiles
+
+Beim Aufruf dieser Website verarbeitet unser Webserver bzw. Reverse-Proxy technisch erforderliche Verbindungsdaten (z. B. IP-Adresse, Datum und Uhrzeit, aufgerufene Seite, HTTP-Statuscode, Browsertyp/-version).
+
+- **Zweck:** Auslieferung der Website, Systemsicherheit und Fehleranalyse.
+- **Rechtsgrundlage:** Berechtigtes Interesse (Art. 6 Abs. 1 lit. f DSGVO).
+- **Speicherdauer:** Server-Logfiles werden spätestens nach **[z. B. 7 oder 14 Tagen]** automatisch gelöscht oder anonymisiert.
+
+Zum Schutz vor Missbrauch (Brute-Force-Angriffe auf Anmeldung, Registrierung und E-Mail-Funktionen) speichert die Anwendung IP-Adressen vorübergehend im Arbeitsspeicher (Rate-Limiting, Art. 6 Abs. 1 lit. f DSGVO). Diese Einträge werden nach Ablauf des Zeitfensters (15 bis 60 Minuten) verworfen und nicht dauerhaft auf der Festplatte gespeichert.
+
+## 4. Cookies und lokaler Browserspeicher (§ 25 TDDDG)
+
+Diese Website setzt **keine Tracking- oder Marketing-Cookies**. Es kommen ausschließlich technisch notwendige Speicherungen gemäß § 25 Abs. 2 Nr. 2 TDDDG zum Einsatz:
+
+- **Sitzungs-Cookie (`__Host-pk_session`):** Wird ausschließlich nach der Anmeldung gesetzt, um die aktive Sitzung zuzuordnen (`HttpOnly`, `Secure`, `SameSite=Lax`). Gültigkeit: bis zu 30 Tage nach letzter Nutzung, maximal 180 Tage.
+- **`localStorage` (`pomokat.plaque-fields`):** Speichert im eingeloggten Plaketten-Generator lokal im Browser, welche Felder zuletzt für den Druck ausgewählt wurden.
+- **`sessionStorage` (`pomokat.public-map-consent`):** Speichert nur dann, wenn du auf einer öffentlichen Seite ausdrücklich „Auswahl für diese Browser-Sitzung merken“ ankreuzt, deine Einwilligung zum Laden externer Luftbildkacheln bis zum Schließen des Browser-Tabs.
+
+## 5. Benutzerkonto, Synchronisation und Fachdaten
+
+Bei der Registrierung und Nutzung eines Kontos verarbeiten wir folgende Daten:
+
+- **Kontodaten:** E-Mail-Adresse, Benutzername (inkl. reservierter früherer Benutzernamen bei Namenswechsel), Anzeigename, Passwort (ausschließlich als kryptografischer Argon2id-Hash), optionale Profilangaben und Profilbild.
+- **Fachdaten:** Angelegte Flächen, Bäume (inkl. Koordinaten), Sorten, Bestimmungen, Pflege- und Ertragseinträge, geplante Maßnahmen, Fotos sowie Freigaben an andere Konten.
+- **Sitzungsdaten:** Zur Sicherheit und Geräteverwaltung (abrufbar unter *Konto → Sitzungen & Geräte*) speichern wir pro Sitzung Gerätetyp/Browser (`User-Agent`), Zeitstempel (Erstellung, letzte Aktivität) sowie die **gekürzte IP-Adresse** (IPv4 `/24`, IPv6 `/48`).
+- **Foto-Metadaten:** Beim Hochladen von Fotos und Profilbildern entfernt der Server automatisch alle EXIF-, XMP- und IPTC-Metadaten (insbesondere GPS-Koordinaten und Gerätedaten).
+- **Rechtsgrundlage:** Vertragserfüllung bzw. Bereitstellung der Plattform (Art. 6 Abs. 1 lit. b DSGVO); Sitzungsübersicht zudem berechtigtes Interesse an der Kontosicherheit (Art. 6 Abs. 1 lit. f DSGVO).
+
+## 6. E-Mail-Versand *(falls SMTP eingerichtet)*
+
+Sofern auf dieser Instanz der E-Mail-Versand aktiviert ist, senden wir E-Mails zur Bestätigung deiner E-Mail-Adresse, zum Zurücksetzen des Passworts, bei sicherheitsrelevanten Änderungen (Passwort- oder E-Mail-Wechsel) sowie für wichtige betriebliche Mitteilungen zu deinem Konto.
+
+- **Rechtsgrundlage:** Vertragserfüllung (Art. 6 Abs. 1 lit. b DSGVO) bzw. berechtigtes Interesse an der Kontosicherheit (Art. 6 Abs. 1 lit. f DSGVO).
+- **Einmal-Links (Tokens):** Bestätigungslinks sind 72 Stunden, Passwort-Reset-Links 2 Stunden gültig. Abgelaufene Tokens werden automatisch aus der Datenbank gelöscht.
+- **Versanddienstleister:** **[Eigener Mailserver / Name und Sitz des SMTP-Anbieters; ggf. Hinweis auf Auftragsverarbeitung nach Art. 28 DSGVO]**.
+
+## 7. Öffentliche Seiten, QR-Plaketten und Freigaben
+
+Standardmäßig sind dein Profil sowie alle Flächen und Bäume privat. Erst wenn du einzelne Kacheln, Flächen oder Bäume ausdrücklich auf „öffentlich“ stellst oder gezielt für andere Benutzerkonten freigibst, werden die ausgewählten Angaben angezeigt (Art. 6 Abs. 1 lit. a bzw. lit. b DSGVO).
+
+Interne Felder wie Pflegenotizen, Eigentümer-/Adressangaben, Flurstücks- und Förderdaten, Vitalität, Schäden und Habitatmerkmale werden niemals öffentlich angezeigt.
+
+## 8. Externe Luftbild- und Kartenquellen
+
+Für die Kartendarstellung können Luftbilder und Kartenkacheln externer Anbieter geladen werden. Dabei überträgt dein Browser bzw. die App technisch bedingt deine IP-Adresse an den jeweiligen Kachelserver. Der Browser sendet dabei keinen `Referer`-Header (`referrerPolicy="no-referrer"`).
+
+- **Öffentliche Seiten (`/b/…`, `/w/…`, `/<username>`):** Externe Luftbilder von **Esri World Imagery** (Esri Inc., 380 New York Street, Redlands, CA 92373, USA) werden erst geladen, nachdem du ausdrücklich auf **„Luftbildkarte laden“** geklickt hast (2-Klick-Lösung, Art. 6 Abs. 1 lit. a DSGVO). Du kannst eine gemerkte Sitzungs-Einwilligung jederzeit direkt unter der Karte widerrufen.
+  **Hinweis zur Drittlandübermittlung:** Esri Inc. hat seinen Sitz in den USA. Eine Übermittlung erfolgt auf Grundlage deiner ausdrücklichen Einwilligung bzw. gemäß EU-US Data Privacy Framework / Standardvertragsklauseln.
+- **Eingeloggter Bereich & Mobile-App:** In den Einstellungen kannst du selbst wählen, welche Kartenquelle genutzt wird:
+  - *Esri World Imagery* (Esri Inc., USA),
+  - *DOP Nordrhein-Westfalen* (Bezirksregierung Köln / Geobasis NRW, Deutschland),
+  - *DOP40 Bayern* (Bayerische Vermessungsverwaltung, Deutschland),
+  - *OpenStreetMap* (OpenStreetMap Foundation, Vereinigtes Königreich / EU),
+  - oder eine selbst eingetragene HTTPS-Kachel-URL.
+
+## 9. Optionale Diktierfunktion (Spracherkennung)
+
+Die Diktierfunktion in Textfeldern wird ausschließlich auf deinen ausdrücklichen Klick auf die Mikrofon-Taste aktiviert (Art. 6 Abs. 1 lit. a DSGVO).
+
+- **Im Browser:** Nutzt die eingebaute Web Speech API deines Browsers. Je nach Browser (z. B. Chrome, Edge, Safari) können Sprachdaten zur Umwandlung in Text an Server des Browser-Herstellers (ggf. in den USA) übertragen werden.
+- **In der Android-App:** Nutzt die Spracherkennung des Betriebssystems (je nach Geräteeinstellung lokal auf dem Gerät oder über den eingestellten Sprachdienst).
+
+## 10. Mobile-App (PomoKat für Android)
+
+Die Android-App funktioniert vollständig offline und ohne Konto. Alle Daten bleiben lokal in einer SQLite-Datenbank und im App-Dateispeicher auf deinem Gerät, bis du dich aktiv mit dieser oder einer anderen PomoKat-Cloud verbindest.
+
+- **Berechtigungen:** Standort (GPS) nur zur Baumverortung und Kartenposition; Kamera/Fotos nur für Baumfotos; Mikrofon nur für die optionale Diktierfunktion.
+- **Anmeldedaten:** Access- und Refresh-Tokens werden verschlüsselt im sicheren Speicher des Betriebssystems (`expo-secure-store`) abgelegt.
+- **APK-Download:** Links zum Download der Android-App verweisen auf GitHub Releases (`github.com`). Erst beim Anklicken des Download-Links wird eine Verbindung zu GitHub (GitHub Inc., USA) hergestellt.
+
+## 11. Hosting und Empfänger
+
+Diese Instanz wird betrieben bei: **[Name und Anschrift des Hosting-Anbieters, z. B. Serverstandort Deutschland / EU, AVV nach Art. 28 DSGVO abgeschlossen]**.
+
+*(Optional, falls S3 genutzt wird:)* Hochgeladene Fotos werden in einem S3-kompatiblen Objektspeicher bei **[Name, Standort des S3-Anbieters]** gespeichert.
+
+Eine sonstige Weitergabe deiner Daten an Dritte erfolgt nicht, es sei denn, wir sind gesetzlich dazu verpflichtet.
+
+## 12. Speicherdauer und Löschung
+
+- **Kontodaten und Inhalte:** Werden gespeichert, solange dein Konto besteht. Du kannst dein Konto jederzeit selbst unter *Konto → Konto löschen* vollständig löschen (oder dich per E-Mail an uns wenden).
+- **Wirkung der Löschung:** Mit der Kontolöschung werden dein Konto, alle eigenen Flächen, Bäume, Einträge, Fotos, Profilbild, Sitzungen, Tokens, Freigaben und reservierten Benutzernamen endgültig gelöscht. Sofern du über Freigaben an Einträgen anderer Nutzer mitgewirkt hast, wird dort dein Name bzw. deine Benutzer-ID anonymisiert.
+- **Automatische Bereinigung:** Abgelaufene Sitzungen (inkl. gekürzter IP-Adresse), abgelaufene E-Mail-Tokens sowie Dateien gelöschter Fotos werden regelmäßig automatisch entfernt.
+
+## 13. Deine Rechte (Betroffenenrechte)
+
+Du hast nach der DSGVO jederzeit folgende Rechte gegenüber dem Verantwortlichen:
+
+- **Auskunft (Art. 15 DSGVO) & Datenübertragbarkeit (Art. 20 DSGVO):** Du kannst alle zu deinem Konto gespeicherten Daten jederzeit direkt unter *Konto → Vollständiger Datenexport (DSGVO)* im maschinenlesbaren JSON-Format herunterladen (sowie GeoJSON, CSV, KML, GPX).
+- **Berichtigung (Art. 16 DSGVO):** Du kannst deine Angaben jederzeit in den Kontoeinstellungen korrigieren.
+- **Löschung (Art. 17 DSGVO):** Du kannst dein Konto und alle Daten selbst unter *Konto → Konto löschen* entfernen oder die Löschung bei uns beantragen.
+- **Einschränkung der Verarbeitung (Art. 18 DSGVO)** sowie **Widerspruch (Art. 21 DSGVO)** gegen Verarbeitungen auf Grundlage von Art. 6 Abs. 1 lit. f DSGVO.
+- **Widerruf erteilter Einwilligungen (Art. 7 Abs. 3 DSGVO)** jederzeit mit Wirkung für die Zukunft.
+
+## 14. Beschwerderecht bei einer Aufsichtsbehörde (Art. 77 DSGVO)
+
+Du hast das Recht, dich bei einer Datenschutz-Aufsichtsbehörde über die Verarbeitung deiner personenbezogenen Daten durch uns zu beschweren – insbesondere bei der für deinen Wohnort oder für unseren Sitz zuständigen Landesdatenschutzbehörde (**[Optional: Name und Website der zuständigen Landesdatenschutzbehörde]**).
+
+*Stand: [Monat Jahr]*

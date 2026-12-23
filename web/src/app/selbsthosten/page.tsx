@@ -45,7 +45,7 @@ const ENV_VARS = [
   {
     name: 'IMPRINT_MARKDOWN / PRIVACY_MARKDOWN',
     required: false,
-    desc: 'Text für /impressum und /datenschutz als Markdown direkt in der .env oder als Datei über *_FILE eingebunden.',
+    desc: 'Text für /impressum und /datenschutz als Markdown direkt in der .env oder als Datei über *_FILE (Muster-Datenschutzerklärung in web/docs/datenschutz-vorlage.md).',
   },
   {
     name: 'TRUST_PROXY_HOPS',
@@ -98,9 +98,10 @@ docker compose up -d`;
   const opsCommands = `# Aktualisieren auf das neueste Image
 docker compose pull && docker compose up -d
 
-# Administrator vergeben (z. B. ohne SMTP) oder Passwort zurücksetzen
+# Administrator vergeben (z. B. ohne SMTP), Passwort zurücksetzen oder Konto löschen (DSGVO)
 docker compose exec web node scripts/admin.mjs make-admin <benutzername>
 docker compose exec web node scripts/admin.mjs reset-password <benutzername>
+docker compose exec web node scripts/admin.mjs delete-user <benutzername>
 docker compose exec web node scripts/admin.mjs list-users
 
 # Datenbank sichern (zusätzlich das Volume /data/uploads sichern!)
@@ -191,11 +192,11 @@ npm run lint`;
             <h2>Wichtige Einstellungen in der .env</h2>
             <p>
               Alle Optionen sind ausführlich in{' '}
-              <a href={`${repo}/blob/main/web/.env.example`} rel="noopener">
+              <a href={`${repo}/blob/main/web/.env.example`} rel="noopener noreferrer">
                 web/.env.example
               </a>{' '}
               und im{' '}
-              <a href={`${repo}/blob/main/web/README.md`} rel="noopener">
+              <a href={`${repo}/blob/main/web/README.md`} rel="noopener noreferrer">
                 web/README.md
               </a>{' '}
               dokumentiert.
@@ -238,10 +239,10 @@ npm run lint`;
           <CopyCode code={opsCommands} label="Betriebs-Befehle kopieren" />
 
           <div className="row">
-            <a className="btn secondary" href={`${repo}/blob/main/web/README.md`} rel="noopener">
+            <a className="btn secondary" href={`${repo}/blob/main/web/README.md`} rel="noopener noreferrer">
               <Icon name="file-document-outline" size={20} /> Ausführliche Doku (web/README.md)
             </a>
-            <a className="btn secondary" href={`${repo}/blob/main/web/.env.example`} rel="noopener">
+            <a className="btn secondary" href={`${repo}/blob/main/web/.env.example`} rel="noopener noreferrer">
               <Icon name="cog" size={20} /> Vollständige .env.example
             </a>
           </div>
@@ -285,13 +286,13 @@ npm run lint`;
             </p>
             <CopyCode code={devCommands} label="Entwicklungs-Befehle kopieren" />
             <div className="row" style={{ marginTop: 4 }}>
-              <a className="btn" href={repo} rel="noopener">
+              <a className="btn" href={repo} rel="noopener noreferrer">
                 <Icon name="github" size={20} /> Repository auf GitHub
               </a>
-              <a className="btn secondary" href={`${repo}/issues`} rel="noopener">
+              <a className="btn secondary" href={`${repo}/issues`} rel="noopener noreferrer">
                 <Icon name="alert-outline" size={20} /> Issues &amp; Ideen
               </a>
-              <a className="btn secondary" href={`${repo}/pulls`} rel="noopener">
+              <a className="btn secondary" href={`${repo}/pulls`} rel="noopener noreferrer">
                 <Icon name="source-branch" size={20} /> Pull Requests
               </a>
               <Link className="btn secondary" href="/download">

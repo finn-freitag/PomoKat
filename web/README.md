@@ -21,7 +21,7 @@ Technik: Next.js 16 (App Router, TypeScript strict), PostgreSQL mit Drizzle ORM,
 - **Freigaben:** Flächen (inkl. aller Bäume darauf) und einzelne Bäume per Benutzername zum Lesen oder Bearbeiten.
 - **Administration:** Konten sperren, Admin-Rolle vergeben, E-Mails (Markdown, mit Vorschau und Testmail) an alle oder ausgewählte Konten senden.
 - **E-Mails** als gestaltetes HTML mit Textfassung (Bestätigung, Passwort-Reset, Hinweis bei Passwortänderung, Admin-Nachrichten); das Logo ist eingebettet, es wird nichts nachgeladen.
-- **Datenschutz bei Fotos:** Beim Upload entfernt der Server alle Metadaten (EXIF inkl. GPS-Position, XMP, IPTC) und wendet die Bildausrichtung an; die App kodiert Fotos zusätzlich schon vor dem Upload neu. Bereits gespeicherte Fotos werden beim ersten Start nach dem Update einmalig bereinigt. Dateien gelöschter Fotos werden aus dem Speicher entfernt.
+- **Datenschutz (DSGVO):** Kein Tracking, keine externen Schriftarten/CDNs, nur ein technisch notwendiges Session-Cookie (`__Host-pk_session`). Auf öffentlichen Seiten lädt die Luftbildkarte (Esri, USA) erst nach Klick (2-Klick-Lösung); Kachelabrufe senden keinen Referrer (`no-referrer`). Neue Profile, Flächen und Bäume sind standardmäßig privat (`hidden`). Sitzungen speichern IP-Adressen nur gekürzt (IPv4 `/24`, IPv6 `/48`); abgelaufene Sitzungen, E-Mail-Tokens und Dateien gelöschter Fotos werden automatisch bereinigt. Beim Foto- und Profilbild-Upload entfernt der Server alle EXIF-, XMP- und IPTC-Metadaten. Selbstbedienungs-Datenauskunft (`/api/v1/export/backup?account=1`) und vollständige Kontolöschung (inkl. Anonymisierung von Namensnennungen in geteilten Einträgen). Eine fertige Muster-Datenschutzerklärung zum Anpassen liegt in [`docs/datenschutz-vorlage.md`](docs/datenschutz-vorlage.md).
 
 ## Selbst hosten
 
@@ -65,6 +65,7 @@ docker compose pull && docker compose up -d                       # aktualisiere
 docker compose logs -f web                                        # Logs
 docker compose exec web node scripts/admin.mjs reset-password anna   # Passwort zurücksetzen (ohne E-Mail)
 docker compose exec web node scripts/admin.mjs make-admin anna     # Administrator-Rolle vergeben
+docker compose exec web node scripts/admin.mjs delete-user anna    # Konto samt Fotos löschen (DSGVO)
 docker compose exec web node scripts/admin.mjs list-users
 docker compose exec db pg_dump -U pomokat pomokat > sicherung.sql # Datenbank sichern
 ```

@@ -107,7 +107,7 @@ export default async function SettingsPage() {
                 </span>
                 <span className="muted small">
                   zuletzt aktiv {fmtDateTime(s.last_used_at)} · seit {fmtDateTime(s.created_at)}
-                  {s.ip ? ` · ${s.ip}` : ''}
+                  {s.ip ? ` · ${s.ip} (gekürzt)` : ''}
                 </span>
               </span>
               {s.id !== auth.sessionId ? (

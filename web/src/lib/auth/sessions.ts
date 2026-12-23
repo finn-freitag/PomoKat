@@ -1,10 +1,11 @@
 import 'server-only';
 
-import { and, desc, eq, gt, isNull, ne, or } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, lte, ne, or } from 'drizzle-orm';
 
 import { db, type Executor } from '../db';
-import { sessions, users, type UserRow } from '../db/schema';
+import { emailTokens, sessions, users, type UserRow } from '../db/schema';
 import { randomToken, sha256 } from './crypto';
+import { maskIp } from './request';
 
 export const WEB_SESSION_DAYS = 30;
 export const ACCESS_TOKEN_SECONDS = 60 * 60;
@@ -45,7 +46,7 @@ export async function createWebSession(meta: Meta, ex: Executor = db) {
       token_hash: sha256(token),
       device_name: meta.deviceName ?? null,
       user_agent: meta.userAgent?.slice(0, 300) ?? null,
-      ip: meta.ip ?? null,
+      ip: maskIp(meta.ip),
       expires_at: expires,
     })
     .returning({ id: sessions.id });
@@ -64,7 +65,7 @@ export async function createAppSession(meta: Meta, ex: Executor = db) {
       refresh_hash: sha256(refresh),
       device_name: meta.deviceName?.slice(0, 100) ?? null,
       user_agent: meta.userAgent?.slice(0, 300) ?? null,
-      ip: meta.ip ?? null,
+      ip: maskIp(meta.ip),
       expires_at: new Date(Date.now() + ACCESS_TOKEN_SECONDS * 1000),
       refresh_expires_at: new Date(Date.now() + REFRESH_TOKEN_DAYS * DAY),
     })
@@ -139,7 +140,7 @@ export async function refreshAppSession(refreshToken: string, ip?: string | null
       expires_at: new Date(Math.min(now.getTime() + ACCESS_TOKEN_SECONDS * 1000, cap)),
       refresh_expires_at: new Date(Math.min(now.getTime() + REFRESH_TOKEN_DAYS * DAY, cap)),
       last_used_at: now,
-      ...(ip ? { ip } : {}),
+      ...(maskIp(ip) ? { ip: maskIp(ip) } : {}),
     })
     // Nur wenn das Token noch aktuell ist (gleichzeitige Einlösung: nur eine gewinnt)
     .where(and(eq(sessions.id, row.id), eq(sessions.refresh_hash, hash)))
@@ -169,6 +170,28 @@ export async function listSessions(userId: string) {
       last_used_at: sessions.last_used_at,
     })
     .from(sessions)
-    .where(and(eq(sessions.user_id, userId), or(gt(sessions.expires_at, now), gt(sessions.refresh_expires_at, now))))
+    .where(and(eq(sessions.user_id, userId), gt(sessions.created_at, maxAgeCutoff(now)), or(gt(sessions.expires_at, now), gt(sessions.refresh_expires_at, now))))
     .orderBy(desc(sessions.last_used_at));
+}
+
+/** Abgelaufene Sitzungen (inkl. gekürzter IP & User-Agent) endgültig löschen (Speicherbegrenzung). */
+export async function purgeExpiredSessions(now = new Date()): Promise<number> {
+  const cutoff = maxAgeCutoff(now);
+  const deleted = await db
+    .delete(sessions)
+    .where(
+      or(
+        lte(sessions.created_at, cutoff),
+        and(eq(sessions.kind, 'web'), lte(sessions.expires_at, now)),
+        and(eq(sessions.kind, 'app'), lte(sessions.expires_at, now), or(isNull(sessions.refresh_expires_at), lte(sessions.refresh_expires_at, now))),
+      ),
+    )
+    .returning({ id: sessions.id });
+  return deleted.length;
+}
+
+/** Abgelaufene E-Mail-Bestätigungs- und Passwort-Reset-Tokens entfernen. */
+export async function purgeExpiredEmailTokens(now = new Date()): Promise<number> {
+  const deleted = await db.delete(emailTokens).where(lte(emailTokens.expires_at, now)).returning({ token_hash: emailTokens.token_hash });
+  return deleted.length;
 }

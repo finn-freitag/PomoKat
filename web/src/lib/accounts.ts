@@ -80,11 +80,11 @@ export async function signup(input: SignupInput): Promise<Result<UserRow>> {
       const [u] = await tx.insert(users).values({ email, username, display_name: displayName, password_hash, role: 'user' }).returning();
       return u;
     });
-    if (mailEnabled()) await sendVerificationMail(user).catch((e) => console.warn('[PomoKat] Bestätigungsmail fehlgeschlagen', e));
+    if (mailEnabled()) await sendVerificationMail(user).catch((e) => console.warn('[PomoKat] Bestätigungsmail fehlgeschlagen:', (e as Error).message));
     return ok(user);
   } catch (e) {
     if (e instanceof ExistingAccount) {
-      await sendMail(e.user.email, accountExistsEmail(e.user, await getMailCtx())).catch((err) => console.warn('[PomoKat] Hinweis-Mail fehlgeschlagen', err));
+      await sendMail(e.user.email, accountExistsEmail(e.user, await getMailCtx())).catch((err) => console.warn('[PomoKat] Hinweis-Mail fehlgeschlagen:', (err as Error).message));
       return { ok: false, error: CHECK_MAIL_TEXT, code: 'check_mail' };
     }
     if (e instanceof UserError) return fail(e.message, e.field);
@@ -242,22 +242,43 @@ export async function changeEmail(userId: string, password: string, email: strin
   const rl = rateLimit(`mail:user:${userId}`, LIMITS.mailPerUser.limit, LIMITS.mailPerUser.windowMs);
   if (!rl.ok) return { ok: false, error: 'Zu viele E-Mails angefordert. Bitte später erneut versuchen.', code: 'rate_limited' };
   await db.update(users).set({ pending_email: e, updated_at: new Date() }).where(eq(users.id, userId));
-  await sendVerificationMail({ ...u, email: e }, true).catch((err) => console.warn('[PomoKat] Bestätigungsmail fehlgeschlagen', err));
-  await sendMail(u.email, emailChangeRequestedEmail(u, e, await getMailCtx())).catch((err) => console.warn('[PomoKat] Hinweis-Mail fehlgeschlagen', err));
+  await sendVerificationMail({ ...u, email: e }, true).catch((err) => console.warn('[PomoKat] Bestätigungsmail fehlgeschlagen:', (err as Error).message));
+  await sendMail(u.email, emailChangeRequestedEmail(u, e, await getMailCtx())).catch((err) => console.warn('[PomoKat] Hinweis-Mail fehlgeschlagen:', (err as Error).message));
   return ok({ pending: true });
 }
 
-/** Konto löschen: alle Daten, Freigaben und Fotos werden entfernt (ON DELETE CASCADE). */
-export async function deleteAccount(userId: string, password: string): Promise<Result<{ photoKeys: string[] }>> {
+/**
+ * Konto vollständig löschen (Art. 17 DSGVO): eigene Daten, Sitzungen, Tokens,
+ * Freigaben und Fotos werden entfernt; Referenzen (created_by, user_name) in
+ * fremden, geteilten Einträgen werden anonymisiert.
+ */
+export async function deleteAccountById(userId: string): Promise<{ photoKeys: string[] } | null> {
   const u = await getUserById(userId);
-  if (!u || !(await verifyPassword(u.password_hash, password))) return fail('Das Passwort ist falsch.', 'password');
+  if (!u) return null;
   const keys = await db.execute<{ file_key: string }>(sql`SELECT file_key FROM photos WHERE owner_id = ${userId} AND file_key IS NOT NULL`);
   await withWriteTx(async (tx) => {
+    // Personenbezug in Beiträgen auf fremden (geteilten) Flächen/Bäumen entfernen
+    await tx.execute(sql`UPDATE meadows SET created_by = NULL WHERE created_by = ${userId} AND owner_id <> ${userId}`);
+    await tx.execute(sql`UPDATE trees SET created_by = NULL WHERE created_by = ${userId} AND owner_id <> ${userId}`);
+    for (const table of ['grafts', 'determinations', 'logs', 'tasks', 'photos'] as const) {
+      await tx.execute(
+        sql`UPDATE ${sql.identifier(table)} SET created_by = NULL, user_name = NULL, server_seq = nextval('sync_seq') WHERE created_by = ${userId} AND owner_id <> ${userId}`,
+      );
+    }
     // Bäume anderer, die auf eigenen Flächen stehen, gibt es nicht (Bäume gehören dem Flächeneigentümer).
     await tx.delete(users).where(eq(users.id, userId));
   });
   // Profilbild liegt im selben Speicher und wird mit entfernt
-  return ok({ photoKeys: [...keys.map((r) => r.file_key), ...(u.avatar_key ? [u.avatar_key] : [])] });
+  return { photoKeys: [...keys.map((r) => r.file_key), ...(u.avatar_key ? [u.avatar_key] : [])] };
+}
+
+/** Konto nach Passwortprüfung löschen. */
+export async function deleteAccount(userId: string, password: string): Promise<Result<{ photoKeys: string[] }>> {
+  const u = await getUserById(userId);
+  if (!u || !(await verifyPassword(u.password_hash, password))) return fail('Das Passwort ist falsch.', 'password');
+  const res = await deleteAccountById(userId);
+  if (!res) return fail('Konto nicht gefunden.');
+  return ok(res);
 }
 
 // ───────────────────────── E-Mail-Tokens ─────────────────────────
@@ -331,7 +352,7 @@ export async function verifyEmailToken(token: string): Promise<boolean> {
     // Alle übrigen Links (auch Passwort-Reset an die alte Adresse) verfallen
     await db.delete(emailTokens).where(eq(emailTokens.user_id, u.id));
   } else return false;
-  await promoteConfiguredAdmin(u.id, target);
+  await promoteConfiguredAdmin(u.id, u.username, target);
   return true;
 }
 
@@ -339,10 +360,10 @@ export async function verifyEmailToken(token: string): Promise<boolean> {
  * ADMIN_EMAIL: Das Konto mit genau dieser – bestätigten – Adresse wird Administrator.
  * (Ohne E-Mail-Versand lässt sich keine Adresse bestätigen; dann per Admin-Werkzeug.)
  */
-async function promoteConfiguredAdmin(userId: string, verifiedEmail: string) {
+async function promoteConfiguredAdmin(userId: string, username: string, verifiedEmail: string) {
   if (!env.adminEmail || verifiedEmail !== env.adminEmail) return;
   await db.update(users).set({ role: 'admin' }).where(eq(users.id, userId));
-  console.log(`[PomoKat] ${verifiedEmail} ist jetzt Administrator (ADMIN_EMAIL).`);
+  console.log(`[PomoKat] @${username} ist jetzt Administrator (ADMIN_EMAIL).`);
 }
 
 /** Beim Start: Konto mit bestätigter ADMIN_EMAIL zum Administrator machen (falls die Variable später gesetzt wurde). */
@@ -364,7 +385,7 @@ export async function resetPasswordWithToken(token: string, password: string): P
   await revokeAllSessions(userId);
   if (mailEnabled()) {
     const [u] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
-    if (u) await sendMail(u.email, passwordChangedEmail(u, await getMailCtx())).catch((e) => console.warn('[PomoKat] Hinweis-Mail fehlgeschlagen', e));
+    if (u) await sendMail(u.email, passwordChangedEmail(u, await getMailCtx())).catch((e) => console.warn('[PomoKat] Hinweis-Mail fehlgeschlagen:', (e as Error).message));
   }
   return ok(undefined);
 }

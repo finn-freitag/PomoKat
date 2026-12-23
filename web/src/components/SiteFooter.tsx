@@ -44,12 +44,12 @@ export function SiteFooter() {
           <p className="footer-heading">Projekt &amp; Rechtliches</p>
           <ul>
             <li>
-              <a href={repo} rel="noopener">
+              <a href={repo} rel="noopener noreferrer">
                 {t('footer.source')} (GitHub)
               </a>
             </li>
             <li>
-              <a href={`${repo}/releases`} rel="noopener">
+              <a href={`${repo}/releases`} rel="noopener noreferrer">
                 Alle App-Versionen
               </a>
             </li>

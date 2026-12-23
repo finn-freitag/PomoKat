@@ -6,11 +6,13 @@ import { Field } from '@/components/edit';
 import { Icon } from '@/components/Icon';
 import { previewAdminMail, sendAdminMail, type SendResult } from './actions';
 
-type U = { id: string; display_name: string; username: string; email: string; disabled: boolean };
+type U = { id: string; display_name: string; username: string; email: string; disabled: boolean; verified: boolean };
 
 export function AdminMail({ users, smtp }: { users: U[]; smtp: boolean }) {
   const active = users.filter((u) => !u.disabled);
+  const hasVerified = active.some((u) => u.verified);
   const [target, setTarget] = useState<'all' | 'selected'>('all');
+  const [verifiedOnly, setVerifiedOnly] = useState(hasVerified);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState('');
   const [subject, setSubject] = useState('');
@@ -19,11 +21,16 @@ export function AdminMail({ users, smtp }: { users: U[]; smtp: boolean }) {
   const [result, setResult] = useState<(SendResult & { test?: boolean }) | null>(null);
   const [pending, start] = useTransition();
 
+  const eligible = useMemo(() => (verifiedOnly ? active.filter((u) => u.verified) : active), [active, verifiedOnly]);
   const shown = useMemo(() => {
     const f = filter.trim().toLowerCase();
-    return active.filter((u) => !f || `${u.display_name} ${u.username} ${u.email}`.toLowerCase().includes(f));
-  }, [active, filter]);
-  const count = target === 'all' ? active.length : sel.size;
+    return eligible.filter((u) => !f || `${u.display_name} ${u.username} ${u.email}`.toLowerCase().includes(f));
+  }, [eligible, filter]);
+  const selectedIds = useMemo(() => {
+    const allowed = new Set(eligible.map((u) => u.id));
+    return [...sel].filter((id) => allowed.has(id));
+  }, [eligible, sel]);
+  const count = target === 'all' ? eligible.length : selectedIds.length;
   const ready = subject.trim() && body.trim();
 
   function toggle(id: string) {
@@ -40,7 +47,7 @@ export function AdminMail({ users, smtp }: { users: U[]; smtp: boolean }) {
   function send(test: boolean) {
     if (!test && !window.confirm(`Nachricht „${subject.trim()}“ jetzt an ${count} ${count === 1 ? 'Konto' : 'Konten'} senden?`)) return;
     start(async () => {
-      const r = await sendAdminMail({ subject, body }, test ? 'me' : target, [...sel]);
+      const r = await sendAdminMail({ subject, body }, test ? 'me' : target, selectedIds, test ? false : verifiedOnly);
       setResult({ ...r, test });
     });
   }
@@ -51,17 +58,27 @@ export function AdminMail({ users, smtp }: { users: U[]; smtp: boolean }) {
         <Icon name="note-text-outline" color="var(--primary)" /> E-Mail an Nutzer
       </h2>
       {!smtp ? <div className="alert warn">Der E-Mail-Versand ist nicht eingerichtet (SMTP_HOST in der .env). Die Vorschau funktioniert trotzdem.</div> : null}
+      <div className="alert info small">
+        <b>Datenschutz-Hinweis (DSGVO / § 7 UWG):</b> Ohne vorherige Einwilligung dürfen nur wichtige betriebliche oder sicherheitsrelevante Kontoinformationen verschickt werden – keine Werbung oder Newsletter.
+      </div>
 
       <div className="field">
         <span className="label">Empfänger</span>
         <div className="chips">
           <button type="button" className="chip" aria-pressed={target === 'all'} onClick={() => setTarget('all')}>
-            Alle aktiven Konten ({active.length})
+            Alle {verifiedOnly ? 'bestätigten' : 'aktiven'} Konten ({eligible.length})
           </button>
           <button type="button" className="chip" aria-pressed={target === 'selected'} onClick={() => setTarget('selected')}>
-            Ausgewählte ({sel.size})
+            Ausgewählte ({selectedIds.length})
           </button>
         </div>
+        <label className="check" style={{ minHeight: 40 }}>
+          <input type="checkbox" checked={verifiedOnly} onChange={(e) => setVerifiedOnly(e.target.checked)} />
+          <span className="small">
+            Nur Konten mit bestätigter E-Mail-Adresse anschreiben
+            <span className="hint">Verhindert, dass unbestätigte oder fremd eingetragene Adressen angeschrieben werden.</span>
+          </span>
+        </label>
         <span className="hint">Gesperrte Konten erhalten keine Mails. Jede Person bekommt eine eigene E-Mail – Empfänger sehen einander nicht.</span>
       </div>
 

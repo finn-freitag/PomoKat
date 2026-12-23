@@ -68,12 +68,16 @@ export async function backupFor(userId: string, account: boolean) {
   };
   const out: Record<string, unknown> = { app: 'PomoKat', version: 2, exported_at: new Date().toISOString(), data };
   if (account) {
-    out.account = (await db.execute(sql`SELECT id, email, username, display_name, role, email_verified_at, profile, default_visibility, tile_source, custom_tile_url, created_at, updated_at FROM users WHERE id = ${userId}`))[0];
+    out.account = (
+      await db.execute(
+        sql`SELECT id, email, pending_email, username, display_name, role, email_verified_at, disabled_at, profile, default_visibility, tile_source, custom_tile_url, (avatar_key IS NOT NULL) AS has_avatar, created_at, updated_at FROM users WHERE id = ${userId}`,
+      )
+    )[0];
     out.sessions = await db.execute(sql`SELECT kind, device_name, user_agent, ip, created_at, last_used_at FROM sessions WHERE user_id = ${userId}`);
     out.shares_given = await db.execute(sql`SELECT s.scope, s.scope_id, s.role, u.username AS target, s.created_at FROM shares s JOIN users u ON u.id = s.target_user_id WHERE s.owner_id = ${userId}`);
     out.shares_received = await db.execute(sql`SELECT s.scope, s.scope_id, s.role, u.username AS owner, s.created_at FROM shares s JOIN users u ON u.id = s.owner_id WHERE s.target_user_id = ${userId}`);
     out.username_history = await db.execute(sql`SELECT old_username, created_at FROM username_redirects WHERE user_id = ${userId}`);
-    out.hinweis = 'Fotodateien sind nicht enthalten. Sie lassen sich einzeln über /api/v1/photos/<id>/file abrufen.';
+    out.hinweis = 'Fotodateien und Profilbild sind nicht eingebettet. Fotos lassen sich über /api/v1/photos/<id>/file und das Profilbild (falls vorhanden) über /api/v1/avatars/<account.id> abrufen. IP-Adressen in Sitzungen werden gekürzt (IPv4 /24, IPv6 /48) gespeichert.';
   }
   return out;
 }
@@ -89,31 +93,31 @@ export async function exportResponse(kind: ExportKind, req: Request): Promise<Re
   const uid = auth.user.id;
   if (kind === 'geojson') {
     return new Response(JSON.stringify(await geojsonFor(uid), null, 2), {
-      headers: { 'Content-Type': 'application/geo+json; charset=utf-8', 'Content-Disposition': `attachment; filename="pomokat-${exportStamp()}.geojson"` },
+      headers: { 'Content-Type': 'application/geo+json; charset=utf-8', 'Content-Disposition': `attachment; filename="pomokat-${exportStamp()}.geojson"`, 'Cache-Control': 'no-store' },
     });
   }
   if (kind === 'csv') {
     return new Response(await csvFor(uid), {
-      headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="pomokat-baeume-${exportStamp()}.csv"` },
+      headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="pomokat-baeume-${exportStamp()}.csv"`, 'Cache-Control': 'no-store' },
     });
   }
   if (kind === 'grafts') {
     return new Response(await graftCsvFor(uid), {
-      headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="pomokat-sorten-${exportStamp()}.csv"` },
+      headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="pomokat-sorten-${exportStamp()}.csv"`, 'Cache-Control': 'no-store' },
     });
   }
   if (kind === 'kml') {
     return new Response(await kmlFor(uid), {
-      headers: { 'Content-Type': 'application/vnd.google-earth.kml+xml; charset=utf-8', 'Content-Disposition': `attachment; filename="pomokat-${exportStamp()}.kml"` },
+      headers: { 'Content-Type': 'application/vnd.google-earth.kml+xml; charset=utf-8', 'Content-Disposition': `attachment; filename="pomokat-${exportStamp()}.kml"`, 'Cache-Control': 'no-store' },
     });
   }
   if (kind === 'gpx') {
     return new Response(await gpxFor(uid), {
-      headers: { 'Content-Type': 'application/gpx+xml; charset=utf-8', 'Content-Disposition': `attachment; filename="pomokat-${exportStamp()}.gpx"` },
+      headers: { 'Content-Type': 'application/gpx+xml; charset=utf-8', 'Content-Disposition': `attachment; filename="pomokat-${exportStamp()}.gpx"`, 'Cache-Control': 'no-store' },
     });
   }
   const account = new URL(req.url).searchParams.get('account') === '1';
   return new Response(JSON.stringify(await backupFor(uid, account), null, 2), {
-    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': `attachment; filename="pomokat-${account ? 'datenauskunft' : 'sicherung'}-${exportStamp()}.json"` },
+    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': `attachment; filename="pomokat-${account ? 'datenauskunft' : 'sicherung'}-${exportStamp()}.json"`, 'Cache-Control': 'no-store' },
   });
 }

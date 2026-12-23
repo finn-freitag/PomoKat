@@ -38,8 +38,8 @@ async function setDisabled(id: string, disabled: boolean) {
 
 export default async function AdminPage() {
   const me = await requireAdmin();
-  const users = await db.execute<{ id: string; username: string; display_name: string; email: string; role: string; disabled_at: string | null; created_at: string; trees: number; meadows: number; last: string | null }>(sql`
-    SELECT u.id, u.username, u.display_name, u.email, u.role, u.disabled_at, u.created_at,
+  const users = await db.execute<{ id: string; username: string; display_name: string; email: string; role: string; email_verified_at: string | null; disabled_at: string | null; created_at: string; trees: number; meadows: number; last: string | null }>(sql`
+    SELECT u.id, u.username, u.display_name, u.email, u.role, u.email_verified_at, u.disabled_at, u.created_at,
       (SELECT COUNT(*)::int FROM trees t WHERE t.owner_id = u.id AND t.deleted_at IS NULL) AS trees,
       (SELECT COUNT(*)::int FROM meadows m WHERE m.owner_id = u.id AND m.deleted_at IS NULL) AS meadows,
       (SELECT MAX(last_used_at) FROM sessions s WHERE s.user_id = u.id) AS last
@@ -60,10 +60,12 @@ export default async function AdminPage() {
         </dl>
       </section>
       <p className="muted" style={{ margin: 0 }}>
-        Passwort zurücksetzen ohne E-Mail: <span className="mono">docker compose exec web node scripts/admin.mjs reset-password &lt;username&gt;</span>
+        Passwort zurücksetzen oder Konto per CLI löschen (z. B. DSGVO-Löschanfrage):{' '}
+        <span className="mono">docker compose exec web node scripts/admin.mjs reset-password &lt;username&gt;</span> ·{' '}
+        <span className="mono">delete-user &lt;username&gt;</span>
       </p>
       <AdminMailTemplate initial={emailTemplate} instanceName={env.instanceName} />
-      <AdminMail smtp={!!env.smtp} users={users.map((u) => ({ id: u.id, display_name: u.display_name, username: u.username, email: u.email, disabled: !!u.disabled_at }))} />
+      <AdminMail smtp={!!env.smtp} users={users.map((u) => ({ id: u.id, display_name: u.display_name, username: u.username, email: u.email, disabled: !!u.disabled_at, verified: !!u.email_verified_at }))} />
       <h2 style={{ margin: 0 }}>Konten ({users.length})</h2>
       <div className="table-wrap">
         <table className="table">

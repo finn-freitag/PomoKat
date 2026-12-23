@@ -1,9 +1,9 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { notFound, permanentRedirect } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { sql } from 'drizzle-orm';
 
-import { formatArea, MONTHS_SHORT, PROFILE_TILES, emptyStatusCounts, PUBLIC_STATUS_ORDER, STATUS, normalizeUsername, worstStatusOf, yieldByYear, type DeterminationStatus, type ProfileTileType } from '@pomokat/shared';
+import { formatArea, MONTHS_SHORT, PROFILE_TILES, emptyStatusCounts, PUBLIC_STATUS_ORDER, STATUS, normalizeProfile, normalizeUsername, worstStatusOf, yieldByYear, type DeterminationStatus, type ProfileTileType } from '@pomokat/shared';
 import { Avatar, YieldChart } from '@/components/domain';
 import { Icon } from '@/components/Icon';
 import { PublicMap } from '@/components/PublicMap';
@@ -14,29 +14,40 @@ import { fmtNumber } from '@/lib/i18n';
 
 type Params = { params: Promise<{ username: string }> };
 
-async function resolveOwner(raw: string) {
+async function resolveOwner(raw: string, viewerId: string | null) {
   const uname = normalizeUsername(decodeURIComponent(raw));
   if (!/^[a-z0-9_-]{3,30}$/.test(uname)) return { owner: null, redirectTo: null };
   const [u] = await db.execute<{ id: string }>(sql`SELECT id FROM users WHERE username = ${uname} AND disabled_at IS NULL`);
   if (u) return { owner: await getOwner(u.id), redirectTo: null };
-  // Alte Usernames leiten auf das aktuelle Profil weiter
-  const [r] = await db.execute<{ username: string }>(sql`SELECT u.username FROM username_redirects r JOIN users u ON u.id = r.user_id WHERE r.old_username = ${uname}`);
-  return { owner: null, redirectTo: r?.username ?? null };
+  // Alte Usernames leiten nur weiter, wenn das Konto aktiv und das Profil sichtbar ist
+  // (sonst verriete die Weiterleitung den neuen Benutzernamen eines privaten/gesperrten Kontos).
+  const [r] = await db.execute<{ id: string; username: string; profile: unknown }>(
+    sql`SELECT u.id, u.username, u.profile FROM username_redirects r JOIN users u ON u.id = r.user_id WHERE r.old_username = ${uname} AND u.disabled_at IS NULL`,
+  );
+  if (!r) return { owner: null, redirectTo: null };
+  if (normalizeProfile(r.profile).mode === 'public') return { owner: null, redirectTo: r.username };
+  if (viewerId) {
+    const isOwner = viewerId === r.id;
+    const hasShare = !isOwner && (await db.execute(sql`SELECT 1 FROM shares WHERE owner_id = ${r.id} AND target_user_id = ${viewerId} LIMIT 1`)).length > 0;
+    if (isOwner || hasShare) return { owner: null, redirectTo: r.username };
+  }
+  return { owner: null, redirectTo: null };
 }
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { username } = await params;
-  const { owner } = await resolveOwner(username);
+  const { owner } = await resolveOwner(username, null);
   if (!owner || owner.profile.mode === 'hidden') return { title: 'Profil', robots: { index: false } };
   return { title: owner.display_name, description: `${owner.display_name} auf PomoKat – Streuobstbäume und Sorten.` };
 }
 
 export default async function ProfilePage({ params }: Params) {
   const { username } = await params;
-  const { owner, redirectTo } = await resolveOwner(username);
-  if (redirectTo) permanentRedirect(`/${redirectTo}`);
-  if (!owner) notFound();
   const viewer = await getUser();
+  const { owner, redirectTo } = await resolveOwner(username, viewer?.id ?? null);
+  // Temporärer Redirect (307), damit Browser bei späterem Wechsel auf „privat“ nichts cachen
+  if (redirectTo) redirect(`/${redirectTo}`);
+  if (!owner) notFound();
   const isOwner = viewer?.id === owner.id;
   let hasShare = false;
   if (viewer && !isOwner) {

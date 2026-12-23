@@ -7,6 +7,7 @@ import { getSettings, type Settings } from '@/db/repo';
 import { formatDate } from '@/lib/date';
 import { useData } from '@/lib/store';
 import { DEFAULT_CLOUD_URL, finishFirstLogin, login, logout, profileUrl, signupUrl } from '@/services/account';
+import { assertSecureUrl, normalizeUrl } from '@/services/cloudAuth';
 import { syncNow, useSyncState } from '@/services/sync';
 import { colors, font, space } from '@/theme';
 import { Button, Card, Field, Input, KeyValue, T } from './ui';
@@ -79,6 +80,16 @@ function CloudLogin({ s }: { s: Settings }) {
     }
   }
 
+  function openServerPrivacy() {
+    try {
+      const normalized = normalizeUrl(url);
+      assertSecureUrl(normalized);
+      Linking.openURL(`${normalized}/datenschutz`);
+    } catch (e) {
+      Alert.alert('PomoKat-Cloud', e instanceof Error ? e.message : String(e));
+    }
+  }
+
   return (
     <Card>
       <T muted size={font.small}>
@@ -96,6 +107,7 @@ function CloudLogin({ s }: { s: Settings }) {
       {error ? <T style={{ color: colors.accent }}>{error}</T> : null}
       <Button title={busy ? 'Anmelden …' : 'Anmelden'} icon="login" onPress={doLogin} disabled={busy || !url.trim() || !id.trim() || !pw} />
       <Button title="Noch kein Konto? Auf der Website registrieren" icon="open-in-new" variant="ghost" onPress={openSignup} disabled={!url.trim()} />
+      <Button title="Datenschutzerklärung des Servers" icon="shield-check-outline" variant="ghost" onPress={openServerPrivacy} disabled={!url.trim()} />
     </Card>
   );
 }
@@ -135,6 +147,14 @@ function CloudStatus({ s }: { s: Settings }) {
           onPress={async () => {
             const u = await profileUrl();
             if (u) Linking.openURL(u);
+          }}
+        />
+        <Button
+          title="Konto, Datenexport & Löschen (Browser)"
+          icon="account-cog-outline"
+          variant="ghost"
+          onPress={() => {
+            if (s.cloudUrl) Linking.openURL(`${s.cloudUrl}/app/settings`);
           }}
         />
       </View>

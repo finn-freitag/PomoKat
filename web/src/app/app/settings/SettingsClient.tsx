@@ -42,6 +42,9 @@ export function TileSourcePicker({ sources, value, customUrl }: { sources: { id:
         </div>
       ) : null}
       {msg ? <span className="hint">{msg}</span> : null}
+      <p className="hint" style={{ margin: 0 }}>
+        Datenschutz-Hinweis: Kartenkacheln werden direkt von deinem Browser beim gewählten Anbieter abgerufen (ohne Referrer, aber technisch bedingt mit deiner IP-Adresse). Esri World Imagery wird von Esri Inc. (USA) bereitgestellt; die amtlichen DOP-Dienste (NRW, Bayern) laufen auf Servern deutscher Behörden.
+      </p>
     </div>
   );
 }
