@@ -7,6 +7,7 @@ import { formatArea, MONTHS_SHORT, PROFILE_TILES, emptyStatusCounts, PUBLIC_STAT
 import { Avatar, YieldChart } from '@/components/domain';
 import { Icon } from '@/components/Icon';
 import { PublicMap } from '@/components/PublicMap';
+import { ReportContentLink } from '@/components/ReportContentLink';
 import { getUser } from '@/lib/auth/current';
 import { db } from '@/lib/db';
 import { getOwner, profileData, type ProfileData } from '@/lib/data/public';
@@ -105,6 +106,11 @@ export default async function ProfilePage({ params }: Params) {
       ) : (
         <div className="card muted">Dieses Profil hat noch keine öffentlichen Inhalte.</div>
       )}
+      {owner.profile.mode === 'public' ? (
+        <div className="row" style={{ justifyContent: 'flex-end' }}>
+          <ReportContentLink path={`/${owner.username}`} label={`Profil @${owner.username}`} />
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -83,6 +83,14 @@ export const env = {
   get privacy() {
     return textOrFile('PRIVACY_MARKDOWN');
   },
+  get terms() {
+    return textOrFile('TERMS_MARKDOWN');
+  },
+  /** Optionale E-Mail-Adresse für „Inhalt melden“ auf öffentlichen Seiten (leer = ausgeblendet). */
+  get reportEmail() {
+    const v = (process.env.REPORT_EMAIL ?? '').trim();
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? v : '';
+  },
 };
 
 export const APP_VERSION = process.env.APP_VERSION || '1.1.0';

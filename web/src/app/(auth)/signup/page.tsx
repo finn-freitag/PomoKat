@@ -61,7 +61,15 @@ export default async function SignupPage() {
           <label className="check">
             <input type="checkbox" name="accept" required />
             <span>
-              Ich habe die <Link href="/datenschutz">Datenschutzerklärung</Link> zur Kenntnis genommen.
+              {env.terms.trim() ? (
+                <>
+                  Ich akzeptiere die <Link href="/nutzungsbedingungen">Nutzungsbedingungen</Link> und habe die <Link href="/datenschutz">Datenschutzerklärung</Link> zur Kenntnis genommen.
+                </>
+              ) : (
+                <>
+                  Ich habe die <Link href="/datenschutz">Datenschutzerklärung</Link> zur Kenntnis genommen.
+                </>
+              )}
             </span>
           </label>
           <SubmitButton big icon="account-outline">

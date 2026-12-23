@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { clientIpFrom, maskIp } from '@/lib/auth/request';
 import { rateCheck, rateLimit, resetRateLimits } from '@/lib/auth/rateLimit';
+import { reportMailtoHref } from '@/lib/report';
 
 describe('Datenschutz: IP-Kürzung (maskIp)', () => {
   it('kürzt IPv4 auf /24', () => {
@@ -44,5 +45,27 @@ describe('Datenschutz: Rate-Limiter', () => {
     expect(rateCheck('test:ip', 2, 1000).ok).toBe(false);
     // Fenster 0ms simuliert abgelaufene Einträge
     expect(rateCheck('test:ip', 2, 0).ok).toBe(true);
+  });
+});
+
+describe('Inhalt melden (Art. 16 DSA)', () => {
+  it('gibt null zurück, wenn REPORT_EMAIL leer oder ungültig ist', () => {
+    expect(reportMailtoHref('', { instanceName: 'PomoKat', baseUrl: 'https://pk.example', path: '/b/abcde' })).toBeNull();
+    expect(reportMailtoHref('   ', { instanceName: 'PomoKat', baseUrl: 'https://pk.example', path: '/b/abcde' })).toBeNull();
+    expect(reportMailtoHref('keine-mail', { instanceName: 'PomoKat', baseUrl: 'https://pk.example', path: '/b/abcde' })).toBeNull();
+  });
+
+  it('erzeugt einen kodierten mailto:-Link mit voller Seiten-URL', () => {
+    const href = reportMailtoHref('meldungen@pk.example', {
+      instanceName: 'PomoKat',
+      baseUrl: 'https://pk.example/',
+      path: '/b/abcde',
+      label: 'Baum abcde',
+    });
+    expect(href).not.toBeNull();
+    expect(href!).toMatch(/^mailto:meldungen%40pk\.example\?subject=/);
+    const decoded = decodeURIComponent(href!);
+    expect(decoded).toContain('[PomoKat] Inhalt melden: Baum abcde');
+    expect(decoded).toContain('Gemeldete Seite: https://pk.example/b/abcde');
   });
 });

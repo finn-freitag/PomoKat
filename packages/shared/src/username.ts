@@ -9,7 +9,7 @@ export const USERNAME_MAX = 30;
 /** Eigene Routen und naheliegende Systemnamen – nie als Username vergeben. */
 export const RESERVED_USERNAMES = new Set([
   'login', 'logout', 'signup', 'register', 'registrieren', 'anmelden', 'abmelden', 'api', 'b', 'app', 'admin', 'administrator',
-  'settings', 'einstellungen', 'dashboard', 'impressum', 'datenschutz', 'privacy', 'imprint', 'legal', 'agb', 'terms',
+  'settings', 'einstellungen', 'dashboard', 'impressum', 'datenschutz', 'nutzungsbedingungen', 'privacy', 'imprint', 'legal', 'agb', 'terms',
   'forgot', 'reset', 'verify', 'passwort', 'password', 'konto', 'account', 'profile', 'profil', 'static', 'public', '_next',
   'assets', 'images', 'img', 'favicon', 'robots', 'sitemap', 'manifest', 'icon', 'apple-icon', 'opengraph-image',
   'download', 'downloads', 'apk', 'docs', 'doku', 'hilfe', 'help', 'support', 'about', 'ueber', 'kontakt', 'contact',

@@ -27,6 +27,7 @@ const de = {
   'nav.selfhost': 'Selbst hosten',
   'footer.imprint': 'Impressum',
   'footer.privacy': 'Datenschutz',
+  'footer.terms': 'Nutzungsbedingungen',
   'footer.source': 'Quellcode',
   'auth.email': 'E-Mail-Adresse',
   'auth.identifier': 'E-Mail oder Benutzername',

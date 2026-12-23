@@ -43,9 +43,14 @@ const ENV_VARS = [
     desc: 'Optional für E-Mail-Bestätigung, Passwort-Reset und Admin-Nachrichten. Ohne SMTP hilft das CLI-Admin-Werkzeug.',
   },
   {
-    name: 'IMPRINT_MARKDOWN / PRIVACY_MARKDOWN',
+    name: 'IMPRINT_MARKDOWN / PRIVACY_MARKDOWN / TERMS_MARKDOWN',
     required: false,
-    desc: 'Text für /impressum und /datenschutz als Markdown direkt in der .env oder als Datei über *_FILE (Muster-Datenschutzerklärung in web/docs/datenschutz-vorlage.md).',
+    desc: 'Text für /impressum, /datenschutz und optionale /nutzungsbedingungen als Markdown oder Datei (*_FILE). Vorlagen liegen in web/docs/. Ohne TERMS_MARKDOWN bleiben Nutzungsbedingungen ausgeblendet.',
+  },
+  {
+    name: 'REPORT_EMAIL',
+    required: false,
+    desc: 'Optionale Melde-E-Mail-Adresse (Art. 16 DSA) für den „Inhalt melden“-Button auf öffentlichen Seiten (/b/…, /w/…, /<username>). Leer = Button ausgeblendet.',
   },
   {
     name: 'TRUST_PROXY_HOPS',

@@ -59,6 +59,11 @@ export function SiteFooter() {
             <li>
               <Link href="/datenschutz">{t('footer.privacy')}</Link>
             </li>
+            {env.terms.trim() ? (
+              <li>
+                <Link href="/nutzungsbedingungen">{t('footer.terms')}</Link>
+              </li>
+            ) : null}
           </ul>
         </div>
       </div>

@@ -25,7 +25,7 @@ describe('Username-Validierung', () => {
   });
   it('sperrt reservierte Routen', () => {
     for (const r of [
-      'login', 'signup', 'api', 'b', 'app', 'admin', 'settings', 'dashboard', 'impressum', 'datenschutz', 'Login',
+      'login', 'signup', 'api', 'b', 'app', 'admin', 'settings', 'dashboard', 'impressum', 'datenschutz', 'nutzungsbedingungen', 'Login',
       'funktionen', 'download', 'hilfe', 'selbsthosten', 'mitmachen', 'faq', 'anleitung',
     ]) {
       expect(validateUsername(r)).not.toBeNull();

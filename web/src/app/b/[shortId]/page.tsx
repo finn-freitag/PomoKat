@@ -6,6 +6,7 @@ import { formatDate, formatMeasure, formatPlantingYear, isValidShortId, MONTHS, 
 import { Avatar, StatusBadge, YieldChart } from '@/components/domain';
 import { Icon } from '@/components/Icon';
 import { PublicMap } from '@/components/PublicMap';
+import { ReportContentLink } from '@/components/ReportContentLink';
 import { getUser } from '@/lib/auth/current';
 import { publicTreeByShortId } from '@/lib/data/public';
 import { env } from '@/lib/env';
@@ -265,9 +266,13 @@ export default async function TreeInfoPage({ params }: Params) {
           ) : null}
         </>
       )}
-      <p className="small muted">
-        Baum-ID <span className="mono">{d.shortId}</span> · Diese Seite gehört zu einer QR-Baumplakette. Mehr über PomoKat, die freie Software für Streuobstwiesen: <Link href="/">{env.baseUrl.replace(/^https?:\/\//, '')}</Link>
-      </p>
+      <div className="row-between" style={{ alignItems: 'center' }}>
+        <p className="small muted" style={{ margin: 0, flex: '1 1 280px' }}>
+          Baum-ID <span className="mono">{d.shortId}</span> · Diese Seite gehört zu einer QR-Baumplakette. Mehr über PomoKat, die freie Software für Streuobstwiesen:{' '}
+          <Link href="/">{env.baseUrl.replace(/^https?:\/\//, '')}</Link>
+        </p>
+        <ReportContentLink path={`/b/${d.shortId}`} label={`Baum ${d.shortId}`} />
+      </div>
     </div>
   );
 }

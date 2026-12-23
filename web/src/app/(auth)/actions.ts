@@ -36,7 +36,14 @@ export async function signupAction(_: FormState, fd: FormData): Promise<FormStat
   if (!rl.ok) return { error: 'Zu viele Registrierungen von dieser Adresse. Bitte später erneut versuchen.' };
   if (s(fd, 'website')) return { error: 'Ungültige Anfrage.' }; // Honeypot gegen Bots
   if (s(fd, 'password') !== s(fd, 'password2')) return { error: 'Die Passwörter stimmen nicht überein.', field: 'password2' };
-  if (!fd.get('accept')) return { error: 'Bitte bestätige, dass du die Datenschutzerklärung zur Kenntnis genommen hast.', field: 'accept' };
+  if (!fd.get('accept')) {
+    return {
+      error: env.terms.trim()
+        ? 'Bitte akzeptiere die Nutzungsbedingungen und bestätige die Kenntnisnahme der Datenschutzerklärung.'
+        : 'Bitte bestätige, dass du die Datenschutzerklärung zur Kenntnis genommen hast.',
+      field: 'accept',
+    };
+  }
   const r = await signup({ email: s(fd, 'email'), username: s(fd, 'username'), displayName: s(fd, 'displayName'), password: s(fd, 'password') });
   if (!r.ok) return r.code === 'check_mail' ? { ok: r.error } : { error: r.error, field: r.field };
   if (env.requireEmailVerification && mailEnabled()) return { ok: CHECK_MAIL_TEXT };
