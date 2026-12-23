@@ -137,6 +137,17 @@ function CloudStatus({ s }: { s: Settings }) {
             if (u) Linking.openURL(u);
           }}
         />
+        <Button
+          title="Konto löschen (auf der Website)"
+          icon="delete-outline"
+          variant="ghost"
+          onPress={() =>
+            Alert.alert('Konto löschen', 'Das Konto wird mit allen Daten in den Einstellungen der Website gelöscht. Dort musst du dich anmelden und die Löschung bestätigen. Die Daten auf diesem Gerät entfernst du anschließend über „Abmelden“ → „Vom Gerät löschen“.', [
+              { text: 'Abbrechen', style: 'cancel' },
+              { text: 'Website öffnen', onPress: () => Linking.openURL(`${s.cloudUrl}/app/settings`) },
+            ])
+          }
+        />
       </View>
       <Button title="Abmelden" icon="logout" variant="danger" onPress={doLogout} />
     </Card>
