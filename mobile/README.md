@@ -2,12 +2,20 @@
 
 Offline-App (React Native mit Expo SDK 58), mit der man Streuobstbäume direkt auf der Wiese dokumentiert – optional synchronisiert mit einer PomoKat-Cloud.
 
+<table>
+  <tr>
+    <td align="center" width="33%"><img src="../web/public/screenshots/app-map.webp" alt="Luftbildkarte" width="200" /><br /><sub>Karte &amp; Flächen</sub></td>
+    <td align="center" width="33%"><img src="../web/public/screenshots/app-tree.webp" alt="Baumprofil" width="200" /><br /><sub>2-Tap-Erfassung</sub></td>
+    <td align="center" width="33%"><img src="../web/public/screenshots/app-tasks.webp" alt="Pflegeplanung" width="200" /><br /><sub>Pflegeplanung</sub></td>
+  </tr>
+</table>
+
 ## Funktionen
 
 - **Karte und Flächen:** Wiesen bzw. Flurstücke als Polygon auf dem Luftbild zeichnen (Ecken antippen oder am Fadenkreuz setzen, Ecken verschieben). Die Fläche wird automatisch berechnet.
 - **Bäume verorten:** Fadenkreuz auf den Stamm im Luftbild schieben. Alternativ **GPS mitteln**: 8 Sekunden lang wird gemessen und nach Genauigkeit gewichtet, weil GPS unter Baumkronen 3–5 m abweicht. Ein Baum, der innerhalb einer Fläche gesetzt wird, wird ihr automatisch zugeordnet.
 - **Luftbilder:** Esri World Imagery, amtliche DOP für NRW und Bayern (WMS, Open Data), OpenStreetMap oder eine eigene XYZ-URL.
-- **Offline-Karten:** Jede angesehene Kachel bleibt im Cache. Für Quellen, die es erlauben, lassen sich ganze Ausschnitte vorab herunterladen.
+- **Offline-Kartenverwaltung:** Jede angesehene Kachel bleibt im Cache. Für Quellen mit erlaubtem Massendownload (z. B. amtliche DOPs) lassen sich gezielt Flächen oder Ausschnitte samt Detailstufe vorab herunterladen, verwalten und als Abdeckungs-Overlay auf der Karte anzeigen.
 - **Baumprofil:** Pflanzjahr, Stammform, Unterlage, Patenschaft, Notizen und eine dauerhafte Kurz-ID (z. B. `3tgsp`) für QR-Plaketten (`/b/<id>` in der Cloud).
 - **Mehrsortenbäume:** beliebig viele Sorten pro Baum, jeweils mit Veredelungsjahr, Kronenbereich und Kennzeichnung der Hauptsorte.
 - **Bestimmungsstatus:** Unbestimmt / Vermutet / Gesichert sowie Nicht bestimmbar, Sämling und Unterlage durchgewachsen, dazu Datum, Bestimmer/in, Begründung und Fotos von Frucht, Kelch und Stiel. Für unbestimmte Sorten gibt es einen Arbeitsnamen.
@@ -28,6 +36,7 @@ Offline-App (React Native mit Expo SDK 58), mit der man Streuobstbäume direkt a
 - **Filter:** „Bestimmung offen“, „> 3 Jahre ohne Schnitt“, „ohne Sorte“, „ohne Position“ und Pflückreife nach Monat.
 - **Export:** CSV je Baum und je Sorte am Baum (Sortenkartierung, lesbare Statusnamen), GeoJSON (QGIS, Behörden), KML (Google Earth), GPX (GPS-Geräte), Maßnahmennachweis je Fläche und Zeitraum (CSV, mit Flurstück und Förderprogramm) und eine vollständige JSON-Datensicherung.
 - **Sortenkatalog:** 162 Sorten (Apfel, Birne, Kirsche, Zwetschge/Pflaume, Mirabelle/Reneklode, Quitte, Walnuss – verbreitete Streuobst- und Regionalsorten) mit Pflück- und Genussreife sind dabei und werden bei jedem App-Start mit der mitgelieferten Liste abgeglichen; eigene Sorten lassen sich ergänzen und bleiben unberührt.
+- **Datenschutz:** Kein Tracking, keine Werbung. Ohne Cloud-Login bleiben alle Daten lokal auf dem Gerät; EXIF-/GPS-Metadaten werden beim Speichern von Fotos entfernt; Anmelde-Tokens liegen verschlüsselt in `expo-secure-store` (nur über HTTPS). Unter „Mehr“ sind Datenschutz-, Impressums- und Kontoeinstellungs-Links der verbundenen Cloud-Instanz direkt erreichbar.
 
 ## Entwicklung
 
