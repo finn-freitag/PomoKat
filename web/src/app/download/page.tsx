@@ -63,10 +63,10 @@ export default async function DownloadPage() {
                 Kompatibel mit modernen Android-Smartphones und -Tablets. Alle 162 mitgelieferten Obstsorten sind direkt in der App enthalten.
               </p>
               <div className="row" style={{ marginTop: 6 }}>
-                <a className="btn big btn-accent" href={apk.url}>
+                <a className="btn big btn-accent" href={apk.url} rel="noopener noreferrer">
                   <Icon name="download" /> APK herunterladen{apk.version ? ` (${apk.version})` : ''}
                 </a>
-                <a className="btn secondary" href={`${repo}/releases`} rel="noopener">
+                <a className="btn secondary" href={`${repo}/releases`} rel="noopener noreferrer">
                   <Icon name="github" size={20} /> Alle Versionen
                 </a>
               </div>
@@ -82,7 +82,7 @@ export default async function DownloadPage() {
                 PomoKat ist ein unabhängiges Open-Source-Projekt ohne kommerzielles Konto im Play Store. Jede APK wird transparent per GitHub Actions direkt aus dem öffentlichen
                 Quellcode gebaut und signiert – ohne Tracker, ohne Werbung, unter MIT-Lizenz.
               </p>
-              <a className="small" href={repo} rel="noopener">
+              <a className="small" href={repo} rel="noopener noreferrer">
                 Quellcode &amp; Build-Workflow auf GitHub ansehen →
               </a>
             </div>

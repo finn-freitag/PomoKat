@@ -1,6 +1,49 @@
 import 'server-only';
 
+import { isIPv4, isIPv6 } from 'node:net';
+
 import { env } from '../env';
+
+/**
+ * Kürzt eine IP-Adresse datensparsam für die Sitzungsanzeige (DSGVO Art. 5 Abs. 1 lit. c):
+ * IPv4 auf /24 (letztes Oktett = 0), IPv6 auf /48 (nur erste 3 Gruppen).
+ * Unbekannte Werte oder 0.0.0.0 werden nicht gespeichert (null).
+ */
+export function maskIp(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  let ip = raw.trim().split('%')[0];
+  if (!ip || ip === '0.0.0.0') return null;
+  if (ip.toLowerCase().startsWith('::ffff:')) {
+    const v4 = ip.slice(7);
+    if (isIPv4(v4)) ip = v4;
+  }
+  if (isIPv4(ip)) {
+    const p = ip.split('.');
+    return `${p[0]}.${p[1]}.${p[2]}.0`;
+  }
+  if (isIPv6(ip)) {
+    const lower = ip.toLowerCase();
+    // Eingebettetes IPv4 am Ende in zwei 16-Bit-Gruppen umwandeln
+    const lastColon = lower.lastIndexOf(':');
+    let normalized = lower;
+    if (lastColon !== -1 && isIPv4(lower.slice(lastColon + 1))) {
+      const octets = lower.slice(lastColon + 1).split('.').map(Number);
+      const hi = ((octets[0] << 8) | octets[1]).toString(16);
+      const lo = ((octets[2] << 8) | octets[3]).toString(16);
+      normalized = `${lower.slice(0, lastColon)}:${hi}:${lo}`;
+    }
+    const [head, tail] = normalized.split('::');
+    const left = head ? head.split(':').filter(Boolean) : [];
+    const right = tail !== undefined ? tail.split(':').filter(Boolean) : [];
+    const missing = tail !== undefined ? Math.max(0, 8 - left.length - right.length) : 0;
+    const full = [...left, ...Array<string>(missing).fill('0'), ...right];
+    if (full.length !== 8) return null;
+    const prefix = full.slice(0, 3).map((g) => g.replace(/^0+/, '') || '0');
+    if (prefix.every((g) => g === '0')) return '::';
+    return `${prefix.join(':')}::`;
+  }
+  return null;
+}
 
 /**
  * Client-IP hinter Reverse-Proxys: Jeder Proxy hängt die Adresse seines

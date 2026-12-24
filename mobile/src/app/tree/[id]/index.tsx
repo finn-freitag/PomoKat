@@ -16,7 +16,7 @@ import { formatDate, MONTHS, parseGermanDate, todayIso } from '@/lib/date';
 import { goToMap } from '@/lib/nav';
 import { backdatedYieldDate, pollinationHint, pollinationWarnings } from '@pomokat/shared';
 import { useData } from '@/lib/store';
-import { askPhotoSource, capturePhoto } from '@/services/photos';
+import { askPhotoSource, capturePhotos } from '@/services/photos';
 import { colors, font, radius, space } from '@/theme';
 
 /** Gelöschten Eintrag als neuen Eintrag (neue ID) wiederherstellen. */
@@ -84,8 +84,10 @@ export default function TreeScreen() {
   function addPhoto(kind: PhotoKind) {
     setPhotoOpen(false);
     askPhotoSource(async (src) => {
-      const pid = await capturePhoto(src, { tree_id: id, kind });
-      if (pid) toast({ message: `Foto gespeichert (${photoKindLabel(kind)})` });
+      const ids = await capturePhotos(src, { tree_id: id, kind });
+      if (ids.length) {
+        toast({ message: `${ids.length === 1 ? 'Foto' : `${ids.length} Fotos`} gespeichert (${photoKindLabel(kind)})` });
+      }
     });
   }
 
@@ -110,13 +112,10 @@ export default function TreeScreen() {
       <View style={{ gap: space.xs }}>
         <Row style={{ justifyContent: 'space-between' }}>
           <T muted>{tree.meadow_name ?? 'Ohne Fläche'}</T>
-          {/* Die Kurz-ID ist erst mit Cloud relevant (QR-Plakette → öffentliche Infoseite) */}
-          {settings?.cloudUrl ? (
-            <View style={styles.idBadge} accessibilityLabel={`Baum-ID ${tree.short_id}`}>
-              <Icon name="qrcode" size={18} color={colors.text} />
-              <Text style={styles.idText}>{tree.short_id}</Text>
-            </View>
-          ) : null}
+          <View style={styles.idBadge} accessibilityLabel={`Baum-ID ${tree.short_id}`}>
+            <Icon name="qrcode" size={18} color={colors.text} />
+            <Text style={styles.idText}>{tree.short_id}</Text>
+          </View>
         </Row>
         <T bold size={font.h1}>
           {tree.varieties || 'Sorte noch nicht erfasst'}

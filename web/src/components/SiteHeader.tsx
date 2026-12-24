@@ -20,9 +20,11 @@ export async function SiteHeader() {
     { href: '/app/shares', label: t('nav.shares'), icon: 'account-multiple-outline' },
     { href: '/app/profile', label: t('nav.profile'), icon: 'account-outline' },
     { href: '/app/settings', label: t('nav.settings'), icon: 'cog' },
+    ...(env.selfPickMap ? [{ href: '/selbstpfluecken', label: t('nav.selfpick'), icon: 'hand-heart-outline' }] : []),
     ...(user?.role === 'admin' ? [{ href: '/admin', label: t('nav.admin'), icon: 'shield-check-outline' }] : []),
   ];
   const publicNav = [
+    ...(env.selfPickMap ? [{ href: '/selbstpfluecken', label: t('nav.selfpick') }] : []),
     { href: '/funktionen', label: t('nav.features') },
     { href: '/download', label: t('nav.download') },
     { href: '/hilfe', label: t('nav.help') },

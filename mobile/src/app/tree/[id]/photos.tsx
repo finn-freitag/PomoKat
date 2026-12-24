@@ -12,7 +12,7 @@ import { PHOTO_GROUPS, PHOTO_KINDS, photoKindLabel } from '@/domain/constants';
 import { canEdit, type Photo, type PhotoKind } from '@/domain/types';
 import { formatDate, MONTHS } from '@/lib/date';
 import { useData } from '@/lib/store';
-import { askPhotoSource, capturePhoto, deletePhotoFile } from '@/services/photos';
+import { askPhotoSource, capturePhotos, deletePhotoFile } from '@/services/photos';
 import { colors, font, radius, space } from '@/theme';
 
 /** Foto-Zeitstrahl pro Baum mit Vorher/Nachher-Vergleich. */
@@ -71,8 +71,8 @@ export default function PhotosScreen() {
               icon="camera"
               onPress={() =>
                 askPhotoSource(async (src) => {
-                  const pid = await capturePhoto(src, { tree_id: id, kind: kindFilter ?? 'allgemein' });
-                  if (pid) toast({ message: 'Foto gespeichert' });
+                  const ids = await capturePhotos(src, { tree_id: id, kind: kindFilter ?? 'allgemein' });
+                  if (ids.length) toast({ message: ids.length === 1 ? 'Foto gespeichert' : `${ids.length} Fotos gespeichert` });
                 })
               }
               style={{ flex: 1 }}

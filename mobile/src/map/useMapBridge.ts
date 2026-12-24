@@ -95,6 +95,11 @@ export function useMapBridge(props: MapProps, ref: Ref<MapHandle> | undefined, p
     if (ready) post({ type: 'user', user: props.user ?? null });
   }, [ready, props.user, post]);
 
+  // Kompass-Blickrichtung
+  useEffect(() => {
+    if (ready) post({ type: 'heading', heading: props.heading ?? null });
+  }, [ready, props.heading, post]);
+
   useImperativeHandle(
     ref,
     () => ({

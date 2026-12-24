@@ -45,6 +45,15 @@
         }
       ],
       [
+        "expo-camera",
+        {
+          "cameraPermission": "PomoKat nutzt die Kamera für Baum-, Frucht- und Schnittfotos sowie zum Scannen von QR-Plaketten.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": true
+        }
+      ],
+      [
         "expo-image-picker",
         {
           "cameraPermission": "PomoKat nutzt die Kamera für Baum-, Frucht- und Schnittfotos.",

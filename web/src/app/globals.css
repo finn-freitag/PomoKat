@@ -189,11 +189,17 @@ a.list-item:hover { border-color: var(--primary); color: inherit; }
 
 /* ── Karte ── */
 .map { width: 100%; height: 420px; border-radius: var(--r-lg); overflow: hidden; border: 2px solid var(--border); background: #2a2a2a; position: relative; z-index: 0; }
+.map.map-consent { background: var(--surface-alt); display: flex; align-items: center; justify-content: center; padding: 20px; height: auto; min-height: 300px; }
+.map-consent-inner { max-width: 520px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.map-consent-inner h3 { margin: 0; }
+.map-consent-inner p { margin: 0; }
+.map-consent-check { min-height: 40px; justify-content: center; font-weight: 500; }
 .map.full { height: calc(100vh - 170px); min-height: 420px; }
 .map-tree { box-sizing: border-box; border-radius: 50%; border: 3px solid #16130f; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 13px; box-shadow: 0 2px 6px rgba(0,0,0,.6); }
 .map-tree.nostatus { border-style: dashed; }
 .map-tree.pick::after { content: ''; position: absolute; right: -3px; top: -3px; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); border: 2px solid #fff; }
 .map-tree-hit { background: transparent; border: none; display: flex; align-items: center; justify-content: center; position: relative; }
+.map-cluster { box-sizing: border-box; border-radius: 50%; background: #16130f; color: #fff; border: 4px solid var(--primary); box-shadow: 0 0 0 2px #fff, 0 3px 8px rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 14px; }
 .map-vertex { width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 4px solid var(--accent); box-shadow: 0 1px 4px rgba(0,0,0,.6); }
 .map-vertex.first { background: var(--accent); }
 .meadow-label { background: rgba(255,255,255,.88); border: none; box-shadow: none; font-weight: 700; font-size: 13px; color: #16130f; padding: 2px 8px; border-radius: 8px; }
@@ -300,7 +306,7 @@ a.list-item:hover { border-color: var(--primary); color: inherit; }
   background: var(--primary-soft); color: var(--primary-dark); border-color: var(--primary); font-weight: 800;
 }
 .pub-nav-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-@media (max-width: 900px) {
+@media (max-width: 1080px) {
   .pub-nav-toggle { display: inline-flex; }
   .pub-nav-panel {
     display: none;

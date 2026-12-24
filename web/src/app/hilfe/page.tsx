@@ -72,7 +72,7 @@ const FAQ_GROUPS: FaqGroup[] = [
       },
       {
         q: 'Wie kennzeichne ich Bäume zum Selbstpflücken (z. B. Gelbes Band)?',
-        a: 'Du kannst „Selbstpflücken erlaubt“ für eine ganze Fläche einschalten und bei einzelnen Bäumen abweichend erlauben oder ausschließen. Auf der Karte erscheint ein deutlicher roter Punkt, in der Baumliste gibt es einen eigenen Filter, und auf öffentlichen Baum- und Profilseiten wird der Hinweis hervorgehoben.',
+        a: 'Du kannst „Selbstpflücken erlaubt“ für eine ganze Fläche einschalten und bei einzelnen Bäumen abweichend erlauben oder ausschließen. Auf der Karte erscheint ein deutlicher roter Punkt, in der Baumliste gibt es einen eigenen Filter, und auf öffentlichen Baum- und Profilseiten wird der Hinweis hervorgehoben. Hat die Instanz die öffentliche Selbstpflück-Karte eingeschaltet, erscheinen dort alle Bäume, die zugleich öffentlich sichtbar sind – mit genauer oder ungefährer Position, je nach deiner Einstellung; mit Position „gar nicht“ fehlen sie dort.',
       },
     ],
   },
@@ -218,7 +218,7 @@ export default function HelpPage() {
               technischen Details auf der Selbsthosten-Seite.
             </p>
             <div className="row" style={{ marginTop: 4 }}>
-              <a className="btn" href={`${repo}/issues`} rel="noopener">
+              <a className="btn" href={`${repo}/issues`} rel="noopener noreferrer">
                 <Icon name="github" size={20} /> Frage oder Fehler auf GitHub melden
               </a>
               <Link className="btn secondary" href="/selbsthosten">

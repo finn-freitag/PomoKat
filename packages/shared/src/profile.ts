@@ -27,7 +27,7 @@ export const PROFILE_TILES: { type: ProfileTileType; label: string; hint: string
 ];
 
 export const DEFAULT_PROFILE: ProfileSettings = {
-  mode: 'public',
+  mode: 'hidden',
   about: '',
   tiles: PROFILE_TILES.map((t) => ({ type: t.type, enabled: ['about', 'stats', 'map', 'varieties'].includes(t.type), public: false })),
 };
@@ -45,7 +45,7 @@ export function normalizeProfile(input: unknown): ProfileSettings {
   }
   for (const d of DEFAULT_PROFILE.tiles) if (!seen.has(d.type)) tiles.push({ ...d });
   return {
-    mode: p.mode === 'hidden' ? 'hidden' : 'public',
+    mode: p.mode === 'public' ? 'public' : 'hidden',
     about: typeof p.about === 'string' ? p.about.slice(0, 4000) : '',
     tiles,
   };

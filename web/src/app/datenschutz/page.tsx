@@ -13,7 +13,9 @@ export default function Page() {
       ) : (
         <div className="prose">
           <h1>Datenschutzerklärung</h1>
-          <p className="muted">Die Betreiber dieser Instanz haben noch keinen Text hinterlegt (Umgebungsvariable PRIVACY_MARKDOWN bzw. *_FILE).</p>
+          <p className="muted">
+            Die Betreiber dieser Instanz haben noch keinen Text hinterlegt (Umgebungsvariable <code className="mono">PRIVACY_MARKDOWN</code> bzw. <code className="mono">PRIVACY_MARKDOWN_FILE</code>). Eine auf PomoKat zugeschnittene Vorlage liegt im Repository unter <code className="mono">web/docs/datenschutz-vorlage.md</code>.
+          </p>
         </div>
       )}
     </div>

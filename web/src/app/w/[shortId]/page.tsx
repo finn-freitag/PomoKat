@@ -6,6 +6,7 @@ import { formatArea, isValidShortId, MONTHS, MONTHS_SHORT, emptyStatusCounts, PU
 import { Avatar, worstStatus, YieldChart } from '@/components/domain';
 import { Icon } from '@/components/Icon';
 import { PublicMap } from '@/components/PublicMap';
+import { ReportContentLink } from '@/components/ReportContentLink';
 import { getUser } from '@/lib/auth/current';
 import { publicMeadowByShortId } from '@/lib/data/public';
 import type { PublicTree } from '@/lib/data/publicFilter';
@@ -232,9 +233,12 @@ export default async function MeadowInfoPage({ params }: Params) {
           ) : null}
         </>
       )}
-      <p className="small muted">
-        Diese Seite gehört zu einer QR-Plakette. Mehr über PomoKat, die freie Software für Streuobstwiesen: <Link href="/">{env.baseUrl.replace(/^https?:\/\//, '')}</Link>
-      </p>
+      <div className="row-between" style={{ alignItems: 'center' }}>
+        <p className="small muted" style={{ margin: 0, flex: '1 1 280px' }}>
+          Diese Seite gehört zu einer QR-Plakette. Mehr über PomoKat, die freie Software für Streuobstwiesen: <Link href="/">{env.baseUrl.replace(/^https?:\/\//, '')}</Link>
+        </p>
+        <ReportContentLink path={`/w/${shortId}`} label={m ? `Wiese ${m.name} (${shortId})` : `Wiese ${shortId}`} />
+      </div>
     </div>
   );
 }

@@ -11,6 +11,7 @@ import { processUploadQueue } from './uploadQueue';
 /**
  * Fotos werden immer zuerst lokal im App-Speicher abgelegt (funktioniert
  * offline) und mit Status „pending“ in die Upload-Warteschlange gestellt.
+ * Beim Import aus der Galerie ist Mehrfachauswahl aktiviert.
  */
 
 function photoDir() {
@@ -52,38 +53,68 @@ async function persist(uri: string): Promise<string> {
   return dest.uri;
 }
 
-export async function capturePhoto(
+/**
+ * Nimmt ein Kamerafoto auf oder importiert ein bzw. mehrere Fotos aus der Galerie.
+ * Gibt die Liste der angelegten Foto-IDs zurück (leer bei Abbruch).
+ */
+export async function capturePhotos(
   source: 'camera' | 'library',
   meta: Omit<NewPhoto, 'uri'> & { kind: PhotoKind },
-): Promise<string | null> {
+): Promise<string[]> {
   try {
     if (source === 'camera' && Platform.OS !== 'web') {
       const perm = await ImagePicker.requestCameraPermissionsAsync();
       if (!perm.granted) {
         Alert.alert('Kamera', 'Bitte erlaube den Kamerazugriff in den Einstellungen.');
-        return null;
+        return [];
       }
     }
-    const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.7, exif: false };
-    const res = source === 'camera' && Platform.OS !== 'web' ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
-    if (res.canceled || !res.assets?.[0]) return null;
-    const uri = await persist(res.assets[0].uri);
-    const id = await addPhoto({ ...meta, uri, upload_status: Platform.OS === 'web' ? 'local_only' : 'pending' });
-    processUploadQueue().catch(() => {});
-    return id;
+    const res =
+      source === 'camera' && Platform.OS !== 'web'
+        ? await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.7, exif: false })
+        : await ImagePicker.launchImageLibraryAsync({
+            mediaTypes: ['images'],
+            quality: 0.7,
+            exif: false,
+            allowsMultipleSelection: true,
+            orderedSelection: true,
+          });
+    if (res.canceled || !res.assets?.length) return [];
+
+    const savedIds: string[] = [];
+    for (const asset of res.assets) {
+      if (!asset?.uri) continue;
+      const uri = await persist(asset.uri);
+      const id = await addPhoto({
+        ...meta,
+        uri,
+        upload_status: Platform.OS === 'web' ? 'local_only' : 'pending',
+      });
+      savedIds.push(id);
+    }
+    if (savedIds.length > 0) processUploadQueue().catch(() => {});
+    return savedIds;
   } catch (e) {
     console.warn(e);
-    Alert.alert('Foto', 'Das Foto konnte nicht gespeichert werden.');
-    return null;
+    Alert.alert('Foto', 'Die Fotos konnten nicht gespeichert werden.');
+    return [];
   }
 }
 
-/** Kamera oder Galerie wählen lassen. */
+export async function capturePhoto(
+  source: 'camera' | 'library',
+  meta: Omit<NewPhoto, 'uri'> & { kind: PhotoKind },
+): Promise<string | null> {
+  const ids = await capturePhotos(source, meta);
+  return ids[0] ?? null;
+}
+
+/** Kamera oder Galerie (Mehrfachauswahl) wählen lassen. */
 export function askPhotoSource(onPick: (s: 'camera' | 'library') => void) {
   if (Platform.OS === 'web') return onPick('library');
   Alert.alert('Foto hinzufügen', undefined, [
     { text: 'Kamera', onPress: () => onPick('camera') },
-    { text: 'Aus Galerie', onPress: () => onPick('library') },
+    { text: 'Aus Galerie (auch mehrere)', onPress: () => onPick('library') },
     { text: 'Abbrechen', style: 'cancel' },
   ]);
 }

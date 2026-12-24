@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { db, sqlClient } from '@/lib/db';
-import { isPhotoPublic, publicMeadowByShortId, publicTreeByShortId } from '@/lib/data/public';
+import { isPhotoPublic, publicMeadowByShortId, publicTreeByShortId, selfPickPlaces } from '@/lib/data/public';
 import { layoutPlaque, parsePlaqueFields, plaqueLines, wrapFit, type Plaque, type PlaqueOptions } from '@/lib/plaques';
 import { ch, makeUser, push, resetDb, share, uuid } from './helpers';
 
@@ -70,6 +70,65 @@ describe('Wiesenseite', () => {
     await db.execute(sql`UPDATE meadows SET visibility = '{"listed": false}'::jsonb, server_seq = nextval('sync_seq') WHERE id = ${a.m}`);
     await db.execute(sql`UPDATE trees SET visibility = '{"listed": true}'::jsonb WHERE id = ${a.t}`);
     expect((await publicTreeByShortId('abcde', null))!.meadowShortId).toBeNull();
+  });
+});
+
+describe('Selbstpflück-Karte', () => {
+  const pickable = async (visibility: Record<string, unknown> | null) => {
+    const s = await setup(visibility);
+    await db.execute(sql`UPDATE meadows SET self_pick = 1 WHERE id = ${s.m}`);
+    return s;
+  };
+
+  it('zeigt öffentliche Pflückbäume, gruppiert nach Fläche, nie die Notizen', async () => {
+    const { meadowSid } = await pickable({ listed: true, position: 'exact' });
+    const places = await selfPickPlaces();
+    expect(places).toHaveLength(1);
+    expect(places[0]).toMatchObject({ name: 'Mühlbachwiese', shortId: meadowSid });
+    expect(places[0].trees[0].position).toEqual({ lat: 50.0005, lng: 7.0005, approx: false });
+    expect(places[0].trees[0].grafts).toHaveLength(1);
+    expect(JSON.stringify(places)).not.toMatch(/Schlüssel/);
+  });
+
+  it('ohne Pflück-Erlaubnis, privat, Hinweis oder Position verborgen: nicht auf der Karte', async () => {
+    const { m } = await setup({ listed: true, position: 'exact' });
+    expect(await selfPickPlaces()).toEqual([]);
+    await db.execute(sql`UPDATE meadows SET self_pick = 1 WHERE id = ${m}`);
+    expect(await selfPickPlaces()).toHaveLength(1);
+    for (const v of [null, { listed: false }, { listed: true, selfPick: false }, { listed: true, position: 'hidden' }]) {
+      await db.execute(sql`UPDATE meadows SET visibility = ${v ? JSON.stringify(v) : null}::jsonb WHERE id = ${m}`);
+      expect(await selfPickPlaces(), JSON.stringify(v)).toEqual([]);
+    }
+  });
+
+  it('Baum überschreibt die Fläche; ungefähre Position bleibt gerundet', async () => {
+    const { m, t } = await setup({ listed: true, position: 'approx' });
+    await db.execute(sql`UPDATE trees SET self_pick = 1 WHERE id = ${t}`);
+    expect((await selfPickPlaces())[0].trees[0].position).toEqual({ lat: 50, lng: 7, approx: true });
+    await db.execute(sql`UPDATE meadows SET self_pick = 1 WHERE id = ${m}`);
+    await db.execute(sql`UPDATE trees SET self_pick = 0 WHERE id = ${t}`);
+    expect(await selfPickPlaces()).toEqual([]);
+  });
+
+  it('private Fläche mit öffentlichem Baum: Name und Kurz-ID der Fläche bleiben verborgen', async () => {
+    const { t } = await pickable(null);
+    await db.execute(sql`UPDATE trees SET visibility = '{"listed": true, "position": "exact"}'::jsonb WHERE id = ${t}`);
+    const places = await selfPickPlaces();
+    expect(places).toHaveLength(1);
+    expect(places[0]).toMatchObject({ key: t, name: null, shortId: null });
+  });
+
+  it('abgegangene und gelöschte Bäume sowie gesperrte Konten fehlen', async () => {
+    const { anna, t } = await pickable({ listed: true, position: 'exact' });
+    await db.execute(sql`UPDATE trees SET tree_status = 'gefaellt' WHERE id = ${t}`);
+    expect(await selfPickPlaces()).toEqual([]);
+    await db.execute(sql`UPDATE trees SET tree_status = 'lebend' WHERE id = ${t}`);
+    await db.execute(sql`UPDATE users SET disabled_at = now() WHERE id = ${anna.id}`);
+    expect(await selfPickPlaces()).toEqual([]);
+    await db.execute(sql`UPDATE users SET disabled_at = NULL WHERE id = ${anna.id}`);
+    expect(await selfPickPlaces()).toHaveLength(1);
+    await db.execute(sql`UPDATE trees SET deleted_at = '2026-06-01' WHERE id = ${t}`);
+    expect(await selfPickPlaces()).toEqual([]);
   });
 });
 

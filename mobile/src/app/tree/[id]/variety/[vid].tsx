@@ -15,7 +15,7 @@ import { matchesSearch, matchesSpecies, type SpeciesFilter } from '@pomokat/shar
 import { formatDate, MONTHS, parseGermanDate, todayIso } from '@/lib/date';
 import { goBack } from '@/lib/nav';
 import { useData } from '@/lib/store';
-import { askPhotoSource, capturePhoto } from '@/services/photos';
+import { askPhotoSource, capturePhotos } from '@/services/photos';
 import { colors, font, radius, space } from '@/theme';
 
 const CROWN_SECTIONS = ['Gesamte Krone', 'Nordast', 'Ostast', 'Südast', 'Westast', 'Mitte / Leitast', 'Unterer Ast', 'Oberer Ast'];
@@ -159,8 +159,8 @@ export default function GraftScreen() {
       router.replace(`/tree/${treeId}/variety/${graftId}`);
     }
     askPhotoSource(async (src) => {
-      const pid = await capturePhoto(src, { tree_id: treeId, graft_id: graftId, kind });
-      if (pid) toast({ message: 'Foto gespeichert' });
+      const ids = await capturePhotos(src, { tree_id: treeId, graft_id: graftId, kind });
+      if (ids.length) toast({ message: ids.length === 1 ? 'Foto gespeichert' : `${ids.length} Fotos gespeichert` });
     });
   }
 

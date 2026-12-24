@@ -34,7 +34,7 @@ export async function saveUsernameAction(_: FormState, fd: FormData): Promise<Fo
 export async function resendVerifyAction(): Promise<FormState> {
   const a = await requireAuth();
   if (a.user.email_verified_at) return { ok: 'Deine E-Mail-Adresse ist bereits bestätigt.' };
-  await resendVerificationMail(a.user.email).catch((e) => console.warn('[PomoKat] Bestätigungsmail fehlgeschlagen', e));
+  await resendVerificationMail(a.user.email).catch((e) => console.warn('[PomoKat] Bestätigungsmail fehlgeschlagen:', (e as Error).message));
   return { ok: `Wir haben einen neuen Bestätigungslink an ${a.user.email} geschickt (höchstens 5 pro Stunde). Schau bitte auch im Spam-Ordner nach.` };
 }
 
@@ -81,7 +81,9 @@ export async function deleteAccountAction(_: FormState, fd: FormData): Promise<F
   if (s(fd, 'confirm') !== a.user.username) return { error: 'Bitte zur Bestätigung deinen Benutzernamen eingeben.' };
   const r = await deleteAccount(a.user.id, s(fd, 'password'));
   if (!r.ok) return { error: r.error };
-  for (const k of r.value.photoKeys) await deletePhotoFile(k).catch(() => {});
+  for (const k of r.value.photoKeys) {
+    await deletePhotoFile(k).catch((e) => console.warn('[PomoKat] Datei bei Kontolöschung nicht entfernbar:', k, (e as Error).message));
+  }
   await clearSessionCookie();
   redirect('/?deleted=1');
 }

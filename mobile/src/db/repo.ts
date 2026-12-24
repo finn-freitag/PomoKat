@@ -118,6 +118,8 @@ export type Settings = {
   syncAccessHash: string;
   lastSyncAt: string;
   lastSyncError: string;
+  onboardingDone: boolean;
+  demoMeadowId: string;
 };
 
 const DEFAULT_SETTINGS: Settings = {
@@ -137,6 +139,8 @@ const DEFAULT_SETTINGS: Settings = {
   syncAccessHash: '',
   lastSyncAt: '',
   lastSyncError: '',
+  onboardingDone: false,
+  demoMeadowId: '',
 };
 
 export async function getSettings(): Promise<Settings> {
@@ -309,6 +313,18 @@ export async function listTreeSummaries(meadowId?: string): Promise<TreeSummary[
 export async function getTreeSummary(id: string): Promise<TreeSummary | null> {
   const db = await getDb();
   const r = await db.getFirstAsync<Row>(`${SUMMARY_SQL} AND t.id = ?`, [id]);
+  return r ? toSummary(r) : null;
+}
+
+/** Sucht einen lokalen Baum anhand seiner Kurz-ID (QR-Plakette) oder UUID – komplett offline. */
+export async function findTreeByShortIdOrId(code: string): Promise<TreeSummary | null> {
+  const clean = code.trim();
+  if (!clean) return null;
+  const db = await getDb();
+  const r = await db.getFirstAsync<Row>(
+    `${SUMMARY_SQL} AND (LOWER(t.short_id) = LOWER(?) OR LOWER(t.id) = LOWER(?))`,
+    [clean, clean],
+  );
   return r ? toSummary(r) : null;
 }
 

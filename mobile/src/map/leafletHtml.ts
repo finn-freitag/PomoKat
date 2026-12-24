@@ -1,4 +1,4 @@
-import { STATUS_MARKER_COLORS } from '@pomokat/shared';
+import { STATUS_MARKER_COLORS, STATUS_RANK } from '@pomokat/shared';
 
 import { colors } from '@/theme';
 import { LEAFLET_CSS, LEAFLET_JS } from './leafletAssets';
@@ -10,6 +10,9 @@ import { LEAFLET_CSS, LEAFLET_JS } from './leafletAssets';
  *   Karte → Host: ReactNativeWebView.postMessage / parent.postMessage
  * Kacheln werden beim Host angefragt (tileReq), der sie aus dem Offline-Cache
  * liefert oder nachlädt.
+ *
+ * Enthält räumliches O(N)-Marker-Clustering + Viewport-Culling für große
+ * Bestände (500+ Bäume) sowie einen Kompass-Blickkegel an der GPS-Position.
  */
 const MAP_SCRIPT = String.raw`
 (function () {
@@ -71,6 +74,15 @@ const MAP_SCRIPT = String.raw`
   var mode = 'view';
 
   var STATUS_COL = ${JSON.stringify(STATUS_MARKER_COLORS)};
+  var STATUS_RANK = ${JSON.stringify(STATUS_RANK)};
+  var CELL_PX = 52;
+  var UNCLUSTER_ZOOM = 18.5;
+
+  function statusRank(s) {
+    if (!s) return 0;
+    var i = STATUS_RANK.indexOf(s);
+    return i >= 0 ? i : 0;
+  }
 
   function treeIcon(t) {
     var sel = !!t.selected;
@@ -85,9 +97,46 @@ const MAP_SCRIPT = String.raw`
     return L.divIcon({ className: 'tree-hit', html: html, iconSize: [56, 56], iconAnchor: [28, 28] });
   }
 
-  function renderData() {
+  function clusterIcon(count, worstStatus) {
+    var outer = count >= 100 ? 54 : count >= 10 ? 48 : 42;
+    var ring = (worstStatus && STATUS_COL[worstStatus]) || C.primary;
+    var text = count >= 1000 ? Math.round(count / 100) / 10 + 'k' : String(count);
+    var html = '<div class="cluster" style="width:' + outer + 'px;height:' + outer + 'px;border-color:' + ring + '">' +
+      '<span class="cluster-num">' + escapeHtml(text) + '</span></div>';
+    return L.divIcon({ className: 'tree-hit', html: html, iconSize: [60, 60], iconAnchor: [30, 30] });
+  }
+
+  function projectPx(lat, lng, worldSize) {
+    var clamped = Math.max(-85.05112878, Math.min(85.05112878, lat));
+    var sin = Math.sin((clamped * Math.PI) / 180);
+    return {
+      x: ((lng + 180) / 360) * worldSize,
+      y: (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * worldSize
+    };
+  }
+
+  function rootBucket(b) {
+    while (b.mergedInto) b = b.mergedInto;
+    return b;
+  }
+
+  function mergeBucket(target, src) {
+    target.sumX += src.sumX;
+    target.sumY += src.sumY;
+    target.sumLat += src.sumLat;
+    target.sumLng += src.sumLng;
+    if (src.north > target.north) target.north = src.north;
+    if (src.south < target.south) target.south = src.south;
+    if (src.east > target.east) target.east = src.east;
+    if (src.west < target.west) target.west = src.west;
+    if (src.minRank < target.minRank) target.minRank = src.minRank;
+    target.hasAnyStatus = target.hasAnyStatus || src.hasAnyStatus;
+    for (var i = 0; i < src.trees.length; i++) target.trees.push(src.trees[i]);
+    src.mergedInto = target;
+  }
+
+  function renderMeadows() {
     meadowLayer.clearLayers();
-    treeLayer.clearLayers();
     lastData.meadows.forEach(function (m) {
       if (!m.polygon || m.polygon.length < 3) return;
       var poly = L.polygon(m.polygon.map(function (p) { return [p.lat, p.lng]; }), {
@@ -97,12 +146,128 @@ const MAP_SCRIPT = String.raw`
       if (mode === 'view' && map.getZoom() >= 15) poly.bindTooltip(escapeHtml(m.name), { permanent: true, direction: 'center', className: 'meadow-label', pane: 'meadowLabels', opacity: 0.85 });
       poly.addTo(meadowLayer);
     });
-    lastData.trees.forEach(function (t) {
-      if (t.lat == null) return;
-      var mk = L.marker([t.lat, t.lng], { icon: treeIcon(t), keyboard: false, interactive: mode === 'view', zIndexOffset: t.selected ? 1000 : 0 });
-      mk.on('click', function (e) { if (mode === 'view') send({ type: 'treeTap', id: t.id }); });
-      mk.addTo(treeLayer);
-    });
+  }
+
+  function addTreeMarker(t) {
+    var mk = L.marker([t.lat, t.lng], { icon: treeIcon(t), keyboard: false, interactive: mode === 'view', zIndexOffset: t.selected ? 1000 : 0 });
+    mk.on('click', function () { if (mode === 'view') send({ type: 'treeTap', id: t.id }); });
+    mk.addTo(treeLayer);
+  }
+
+  function renderTrees() {
+    treeLayer.clearLayers();
+    var list = lastData.trees || [];
+    if (!list.length) return;
+
+    var b = map.getBounds();
+    var dLat = Math.max(0.0002, (b.getNorth() - b.getSouth()) * 0.25);
+    var dLng = Math.max(0.0002, (b.getEast() - b.getWest()) * 0.25);
+    var pN = b.getNorth() + dLat, pS = b.getSouth() - dLat, pE = b.getEast() + dLng, pW = b.getWest() - dLng;
+    var zoom = map.getZoom();
+
+    var visible = [];
+    var pinned = [];
+    for (var i = 0; i < list.length; i++) {
+      var t = list[i];
+      if (t.lat == null || t.lng == null) continue;
+      if (t.selected) { pinned.push(t); continue; }
+      if (t.lat > pN || t.lat < pS || t.lng > pE || t.lng < pW) continue;
+      visible.push(t);
+    }
+
+    if (zoom >= UNCLUSTER_ZOOM) {
+      for (var j = 0; j < visible.length; j++) addTreeMarker(visible[j]);
+      for (var p = 0; p < pinned.length; p++) addTreeMarker(pinned[p]);
+      return;
+    }
+
+    var worldSize = 256 * Math.pow(2, zoom);
+    var grid = Object.create(null);
+    var buckets = [];
+
+    for (var k = 0; k < visible.length; k++) {
+      var item = visible[k];
+      var pt = projectPx(item.lat, item.lng, worldSize);
+      var gx = Math.floor(pt.x / CELL_PX);
+      var gy = Math.floor(pt.y / CELL_PX);
+      var key = gx + ':' + gy;
+      var rk = item.status ? statusRank(item.status) : 0;
+      var cur = grid[key];
+      if (cur) {
+        cur.sumX += pt.x; cur.sumY += pt.y;
+        cur.sumLat += item.lat; cur.sumLng += item.lng;
+        if (item.lat > cur.north) cur.north = item.lat;
+        if (item.lat < cur.south) cur.south = item.lat;
+        if (item.lng > cur.east) cur.east = item.lng;
+        if (item.lng < cur.west) cur.west = item.lng;
+        if (rk < cur.minRank) cur.minRank = rk;
+        if (item.status) cur.hasAnyStatus = true;
+        cur.trees.push(item);
+      } else {
+        var nb = {
+          gx: gx, gy: gy, sumX: pt.x, sumY: pt.y, sumLat: item.lat, sumLng: item.lng,
+          north: item.lat, south: item.lat, east: item.lng, west: item.lng,
+          minRank: rk, hasAnyStatus: !!item.status, trees: [item], mergedInto: null
+        };
+        grid[key] = nb;
+        buckets.push(nb);
+      }
+    }
+
+    var mergeDistSq = Math.pow(CELL_PX * 0.78, 2);
+    var offsets = [[1, 0], [-1, 1], [0, 1], [1, 1]];
+    for (var m = 0; m < buckets.length; m++) {
+      var bk = buckets[m];
+      for (var oi = 0; oi < offsets.length; oi++) {
+        var other = grid[(bk.gx + offsets[oi][0]) + ':' + (bk.gy + offsets[oi][1])];
+        if (!other) continue;
+        var ra = rootBucket(bk), rc = rootBucket(other);
+        if (ra === rc) continue;
+        var dx = ra.sumX / ra.trees.length - rc.sumX / rc.trees.length;
+        var dy = ra.sumY / ra.trees.length - rc.sumY / rc.trees.length;
+        if (dx * dx + dy * dy <= mergeDistSq) {
+          if (ra.trees.length >= rc.trees.length) mergeBucket(ra, rc);
+          else mergeBucket(rc, ra);
+        }
+      }
+    }
+
+    for (var bi = 0; bi < buckets.length; bi++) {
+      var cell = buckets[bi];
+      if (cell.mergedInto) continue;
+      var cnt = cell.trees.length;
+      if (cnt === 1) {
+        addTreeMarker(cell.trees[0]);
+      } else {
+        (function (c, n) {
+          var lat = c.sumLat / n, lng = c.sumLng / n;
+          var worst = c.hasAnyStatus ? (STATUS_RANK[c.minRank] || 'unbestimmt') : 'unbestimmt';
+          var cm = L.marker([lat, lng], {
+            icon: clusterIcon(n, worst),
+            keyboard: false,
+            interactive: mode === 'view',
+            zIndexOffset: 500
+          });
+          cm.on('click', function (e) {
+            if (mode !== 'view') return;
+            L.DomEvent.stop(e);
+            if (Math.abs(c.north - c.south) < 1e-6 && Math.abs(c.east - c.west) < 1e-6) {
+              map.flyTo([lat, lng], Math.min(20, map.getZoom() + 2.5), { duration: 0.45 });
+            } else {
+              map.fitBounds([[c.south, c.west], [c.north, c.east]], { padding: [52, 52], maxZoom: 19 });
+            }
+          });
+          cm.addTo(treeLayer);
+        })(cell, cnt);
+      }
+    }
+
+    for (var pi = 0; pi < pinned.length; pi++) addTreeMarker(pinned[pi]);
+  }
+
+  function renderData() {
+    renderMeadows();
+    renderTrees();
   }
 
   function escapeHtml(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -158,12 +323,51 @@ const MAP_SCRIPT = String.raw`
     });
   }
 
-  // ── Eigene Position ──
+  // ── Eigene Position + Kompass-Blickrichtung ──
+  var currentUser = null;
+  var currentHeading = null;
+
+  function coneStyle(deg) {
+    if (deg == null || !isFinite(deg)) return 'display:none';
+    return 'display:block;transform:rotate(' + Number(deg).toFixed(1) + 'deg)';
+  }
+
   function renderUser(u) {
+    currentUser = u || null;
     userLayer.clearLayers();
     if (!u) return;
     L.circle([u.lat, u.lng], { radius: u.accuracy || 5, color: '#1C6FD1', weight: 2, fillOpacity: 0.12, interactive: false }).addTo(userLayer);
-    L.circleMarker([u.lat, u.lng], { radius: 9, color: '#FFFFFF', weight: 3, fillColor: '#1C6FD1', fillOpacity: 1, interactive: false }).addTo(userLayer);
+    var html =
+      '<div class="user-wrap">' +
+        '<div id="user-cone" class="user-cone" style="' + coneStyle(currentHeading) + '">' +
+          '<svg width="96" height="96" viewBox="0 0 96 96">' +
+            '<defs><radialGradient id="coneGrad" cx="50%" cy="50%" r="50%">' +
+              '<stop offset="15%" stop-color="#1C6FD1" stop-opacity="0.55" />' +
+              '<stop offset="100%" stop-color="#1C6FD1" stop-opacity="0.0" />' +
+            '</radialGradient></defs>' +
+            '<path d="M48 48 L22 8 A46 46 0 0 1 74 8 Z" fill="url(#coneGrad)" />' +
+            '<polygon points="48,9 41,23 48,19 55,23" fill="#1C6FD1" stroke="#FFFFFF" stroke-width="1.5" />' +
+          '</svg>' +
+        '</div>' +
+        '<div class="user-dot"></div>' +
+      '</div>';
+    var icon = L.divIcon({ className: 'user-hit', html: html, iconSize: [96, 96], iconAnchor: [48, 48] });
+    L.marker([u.lat, u.lng], { icon: icon, interactive: false, keyboard: false, zIndexOffset: 900 }).addTo(userLayer);
+  }
+
+  function setHeading(deg) {
+    currentHeading = (deg != null && isFinite(deg)) ? Number(deg) : null;
+    var el = document.getElementById('user-cone');
+    if (el) {
+      if (currentHeading == null) {
+        el.style.display = 'none';
+      } else {
+        el.style.display = 'block';
+        el.style.transform = 'rotate(' + currentHeading.toFixed(1) + 'deg)';
+      }
+    } else if (currentUser) {
+      renderUser(currentUser);
+    }
   }
 
   function setMode(m, points) {
@@ -191,7 +395,8 @@ const MAP_SCRIPT = String.raw`
   map.on('moveend', function () {
     emitView();
     var z = map.getZoom();
-    if ((zoomWas >= 15) !== (z >= 15)) renderData();
+    if ((zoomWas >= 15) !== (z >= 15)) renderMeadows();
+    renderTrees();
     zoomWas = z;
   });
 
@@ -215,6 +420,7 @@ const MAP_SCRIPT = String.raw`
       case 'drawAddCenter': { var c = map.getCenter(); draft.push({ lat: c.lat, lng: c.lng }); renderDraft(true); break; }
       case 'drawUndo': draft.pop(); renderDraft(true); break;
       case 'user': renderUser(msg.user); break;
+      case 'heading': setHeading(msg.heading); break;
       case 'zoom': map.setZoom(map.getZoom() + msg.delta); break;
     }
   };
@@ -233,10 +439,16 @@ html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background:
 body { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; font-family: -apple-system, Roboto, sans-serif; }
 .tree-hit { background: transparent; border: none; display: flex; align-items: center; justify-content: center; }
 .tree { box-sizing: border-box; border-radius: 50%; border-style: solid; display: flex; align-items: center; justify-content: center;
-  font-weight: 800; font-size: 14px; box-shadow: 0 2px 6px rgba(0,0,0,.6); }
+  font-weight: 800; font-size: 14px; box-shadow: 0 2px 6px rgba(0,0,0,.6); position: relative; }
 .tree.nostatus { border-style: dashed; }
-.tree { position: relative; }
 .tree .pick { position: absolute; right: -5px; top: -5px; width: 13px; height: 13px; border-radius: 50%; background: ${colors.accent}; border: 2px solid #fff; }
+.cluster { box-sizing: border-box; border-radius: 50%; background: #16130F; border: 4px solid ${colors.primary};
+  box-shadow: 0 0 0 2px #fff, 0 3px 8px rgba(0,0,0,.65); display: flex; align-items: center; justify-content: center; }
+.cluster-num { color: #FFFFFF; font-weight: 900; font-size: 15px; letter-spacing: 0.2px; }
+.user-hit { background: transparent; border: none; pointer-events: none; }
+.user-wrap { position: relative; width: 96px; height: 96px; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.user-cone { position: absolute; left: 0; top: 0; width: 96px; height: 96px; transform-origin: 48px 48px; pointer-events: none; }
+.user-dot { width: 18px; height: 18px; border-radius: 50%; background: #1C6FD1; border: 3px solid #FFFFFF; box-sizing: border-box; box-shadow: 0 1px 5px rgba(0,0,0,.55); position: relative; z-index: 2; }
 .vertex-hit { background: transparent; border: none; }
 .vertex { width: 22px; height: 22px; margin: 13px; border-radius: 50%; background: #fff; border: 4px solid ${colors.accent}; box-sizing: border-box; box-shadow: 0 1px 4px rgba(0,0,0,.6); }
 .vertex.first { background: ${colors.accent}; }

@@ -6,7 +6,7 @@ Technik: Next.js 16 (App Router, TypeScript strict), PostgreSQL mit Drizzle ORM,
 
 ## Funktionen
 
-- **Landingpage** mit Download der neuesten APK, Repo-Link und Anleitung zum Selbsthosten.
+- **Öffentliche Website:** Mehrseitige Vorstellung (Startseite, `/funktionen`, `/download` mit APK-Installationsanleitung, `/hilfe` mit Schnellstart & FAQ, `/selbsthosten`) mit echten App-Screenshots und serverseitigem Abruf der neuesten GitHub-Release-APK.
 - **Konten:** Registrierung nur über die Website (E-Mail, Passwort, Benutzername, Anzeigename). Benutzername 3–30 Zeichen `a-z 0-9 - _`, reservierte Namen sind gesperrt, alte Benutzernamen bleiben reserviert und leiten weiter. Argon2id, Rate-Limiting, Origin-Prüfung, sichere Cookies. E-Mail-Bestätigung und Passwort-Reset mit SMTP, sonst per Admin-Werkzeug. Der Bestätigungslink bestätigt erst per Klick auf den Button (nicht beim bloßen Öffnen – Link-Scanner der Mailanbieter rufen Links automatisch auf); unter `/verify` und in den Einstellungen lässt sich die Bestätigungsmail erneut anfordern. Beim Start prüft der Server die SMTP-Verbindung und schreibt das Ergebnis ins Log, ebenso die Antwort des Mailservers zu jeder versendeten Mail. Sitzungen und Geräte einsehen und widerrufen, Datenexport (DSGVO), Konto löschen.
 - **Dashboard:** Karte mit allen eigenen und geteilten Flächen und Bäumen (gleiche Luftbildquellen wie die App, inkl. WMS-DOPs), Marker nach Bestimmungsstatus, Selbstpflücken markiert. Flächen zeichnen, Umriss ändern, Bäume setzen und verschieben.
 - **Datenverwaltung wie in der App:** Flächen, Bäume, Sorten am Baum mit Bestimmung und Bestimmungsfotos, Sortenkatalog mit eigenen Sorten, Schnellerfassung, Erträge (auch Vorjahre), Einträge bearbeiten und löschen, Foto-Zeitstrahl mit Vergleich, Sammel-Einsatz, Diktat über die Web Speech API.
@@ -15,13 +15,14 @@ Technik: Next.js 16 (App Router, TypeScript strict), PostgreSQL mit Drizzle ORM,
 - **Export:** GeoJSON (QGIS, Behörden), CSV und vollständige Datensicherung.
 - **QR-Plaketten:** für Bäume (Kurz-URL `/b/<short_id>`, Sorte groß aufgedruckt) und für ganze Wiesen (`/w/<short_id>`), PDF/SVG einzeln oder als A4-Bogen (85 × 55 mm).
 - **Öffentliche Wiesenseite `/w/<short_id>`** mit Karte, Sorten, Reifekalender („Was ist wann reif?“), allen öffentlichen Bäumen und optionalem öffentlichen Text.
+- **Selbstpflück-Karte `/selbstpfluecken`** (optional, `SELF_PICK_MAP=true`): für alle Besucher einsehbare Karte und Liste aller Bäume der Instanz, die öffentlich freigegeben und als „Selbstpflücken erlaubt“ markiert sind. Bäume mit „ungefährer“ Position erscheinen nur als gerundeter Kreis, solche mit verborgener Position gar nicht. Mit `false` (oder ohne Angabe) gibt es weder Seite noch Menüpunkt noch Hinweis auf der Startseite.
 - **Profilbilder:** eigenes Profilbild für die Profilseite; je Baum ein Foto als Profilbild der Infoseite.
 - **Profilseite `/<username>`** aus Kacheln (Über mich, Kennzahlen, Karte, Ernte, Bäume, Sorten, Flächen, Selbstpflücken), jeweils ein/aus, sortierbar, öffentlich/privat. Komplett privates Profil möglich (404 für Fremde).
 - **Sichtbarkeit:** Standard privat. Vererbung Konto → Fläche → Baum mit Hauptschalter, Position exakt/ungefähr/gar nicht, Fotos, Ertragsdaten, Selbstpflücken. Pflegenotizen, Eigentümer-/Adressangaben und Anmeldedaten sind nie öffentlich.
 - **Freigaben:** Flächen (inkl. aller Bäume darauf) und einzelne Bäume per Benutzername zum Lesen oder Bearbeiten.
-- **Administration:** Konten sperren, Admin-Rolle vergeben, E-Mails (Markdown, mit Vorschau und Testmail) an alle oder ausgewählte Konten senden.
+- **Administration:** Konten sperren, Admin-Rolle vergeben, Anrede und Grußformel der E-Mail-Vorlage (Markdown & Platzhalter) konfigurieren, E-Mails (Markdown, mit Vorschau, Testmail und Filter auf bestätigte Adressen) an alle oder ausgewählte Konten senden.
 - **E-Mails** als gestaltetes HTML mit Textfassung (Bestätigung, Passwort-Reset, Hinweis bei Passwortänderung, Admin-Nachrichten); das Logo ist eingebettet, es wird nichts nachgeladen.
-- **Datenschutz bei Fotos:** Beim Upload entfernt der Server alle Metadaten (EXIF inkl. GPS-Position, XMP, IPTC) und wendet die Bildausrichtung an; die App kodiert Fotos zusätzlich schon vor dem Upload neu. Bereits gespeicherte Fotos werden beim ersten Start nach dem Update einmalig bereinigt. Dateien gelöschter Fotos werden aus dem Speicher entfernt.
+- **Datenschutz & Rechtliches (DSGVO / DSA):** Kein Tracking, keine externen Schriftarten/CDNs, nur ein technisch notwendiges Session-Cookie (`__Host-pk_session`). Auf öffentlichen Seiten lädt die Luftbildkarte (Esri, USA) erst nach Klick (2-Klick-Lösung); Kachelabrufe senden keinen Referrer (`no-referrer`). Neue Profile, Flächen und Bäume sind standardmäßig privat (`hidden`). Sitzungen speichern IP-Adressen nur gekürzt (IPv4 `/24`, IPv6 `/48`); abgelaufene Sitzungen, E-Mail-Tokens und Dateien gelöschter Fotos werden automatisch bereinigt. Beim Foto- und Profilbild-Upload entfernt der Server alle EXIF-, XMP- und IPTC-Metadaten. Selbstbedienungs-Datenauskunft (`/api/v1/export/backup?account=1`) und vollständige Kontolöschung (inkl. Anonymisierung von Namensnennungen in geteilten Einträgen). Optional lassen sich Nutzungsbedingungen (`TERMS_MARKDOWN` / `TERMS_MARKDOWN_FILE`) und ein „Inhalt melden“-Button (`REPORT_EMAIL`) auf öffentlichen Seiten aktivieren – unkonfiguriert bleiben beide ausgeblendet. Fertige Vorlagen liegen in [`docs/datenschutz-vorlage.md`](docs/datenschutz-vorlage.md) und [`docs/nutzungsbedingungen-vorlage.md`](docs/nutzungsbedingungen-vorlage.md).
 
 ## Selbst hosten
 
@@ -56,7 +57,7 @@ pomokat.example.org {
 }
 ```
 
-Alle Einstellungen stehen kommentiert in [`.env.example`](.env.example): Basis-URL, Secret, Datenbank, SMTP (optional), `ALLOW_SIGNUP`, `ADMIN_EMAIL`, `TRUST_PROXY_HOPS`, Foto-Speicher (Volume oder S3-kompatibel), Impressum und Datenschutzerklärung (Markdown direkt oder als Datei über `*_FILE`).
+Alle Einstellungen stehen kommentiert in [`.env.example`](.env.example): Basis-URL, Secret, Datenbank, SMTP (optional), `ALLOW_SIGNUP`, `SELF_PICK_MAP`, `ADMIN_EMAIL`, `TRUST_PROXY_HOPS`, Foto-Speicher (Volume oder S3-kompatibel), Impressum und Datenschutzerklärung (Markdown direkt oder als Datei über `*_FILE`).
 
 ### Betrieb
 
@@ -65,6 +66,7 @@ docker compose pull && docker compose up -d                       # aktualisiere
 docker compose logs -f web                                        # Logs
 docker compose exec web node scripts/admin.mjs reset-password anna   # Passwort zurücksetzen (ohne E-Mail)
 docker compose exec web node scripts/admin.mjs make-admin anna     # Administrator-Rolle vergeben
+docker compose exec web node scripts/admin.mjs delete-user anna    # Konto samt Fotos löschen (DSGVO)
 docker compose exec web node scripts/admin.mjs list-users
 docker compose exec db pg_dump -U pomokat pomokat > sicherung.sql # Datenbank sichern
 ```

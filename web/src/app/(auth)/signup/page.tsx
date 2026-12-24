@@ -37,7 +37,7 @@ export default async function SignupPage() {
             <label htmlFor="username">{t('auth.username')}</label>
             <input className="input" id="username" name="username" autoComplete="username" required minLength={3} maxLength={30} pattern="[A-Za-z0-9_\-]{3,30}" />
             <span className="hint">
-              3–30 Zeichen: a–z, 0–9, - und _. Deine Profilseite: {env.baseUrl.replace(/^https?:\/\//, '')}/<b>username</b>
+              3–30 Zeichen: a–z, 0–9, - und _. Profil-Adresse (standardmäßig privat): {env.baseUrl.replace(/^https?:\/\//, '')}/<b>username</b>
             </span>
           </div>
           <div className="field">
@@ -61,7 +61,15 @@ export default async function SignupPage() {
           <label className="check">
             <input type="checkbox" name="accept" required />
             <span>
-              Ich habe die <Link href="/datenschutz">Datenschutzerklärung</Link> gelesen.
+              {env.terms.trim() ? (
+                <>
+                  Ich akzeptiere die <Link href="/nutzungsbedingungen">Nutzungsbedingungen</Link> und habe die <Link href="/datenschutz">Datenschutzerklärung</Link> zur Kenntnis genommen.
+                </>
+              ) : (
+                <>
+                  Ich habe die <Link href="/datenschutz">Datenschutzerklärung</Link> zur Kenntnis genommen.
+                </>
+              )}
             </span>
           </label>
           <SubmitButton big icon="account-outline">

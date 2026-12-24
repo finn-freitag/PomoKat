@@ -98,7 +98,13 @@ export function DictationTextarea({ value, onChange, placeholder, id, rows = 4 }
     <div style={{ position: 'relative' }}>
       <textarea className="input" id={id} rows={rows} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} style={{ paddingRight: supported ? 64 : undefined }} />
       {supported ? (
-        <button type="button" className={`btn ${listening ? 'btn-accent' : 'secondary'} compact`} style={{ position: 'absolute', right: 8, top: 8 }} onClick={toggle} title={listening ? 'Diktat beenden' : 'Diktieren'} aria-pressed={listening}>
+        <button
+          type="button"
+          className={`btn ${listening ? 'btn-accent' : 'secondary'} compact`}
+          style={{ position: 'absolute', right: 8, top: 8 }}
+          onClick={toggle}
+          title={listening ? 'Diktat beenden' : 'Diktieren (Spracherkennung des Browsers – Audio kann je nach Browser an dessen Anbieter übertragen werden)'}
+          aria-pressed={listening}>
           <Icon name="microphone" size={20} />
           <span className="sr-only">{listening ? 'Diktat beenden' : 'Diktieren'}</span>
         </button>

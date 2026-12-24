@@ -36,6 +36,8 @@ export type MapProps = {
   /** Startpunkte beim Wechsel in den Zeichenmodus (z. B. bestehendes Polygon bearbeiten). */
   drawStart?: LatLng[];
   user?: { lat: number; lng: number; accuracy: number } | null;
+  /** Kompass-Blickrichtung in Grad (0 = Nord, 90 = Ost, …). */
+  heading?: number | null;
   initialView?: { lat: number; lng: number; zoom: number } | null;
   /** Beim ersten Laden auf diese Punkte zoomen (falls keine initialView). */
   initialFit?: LatLng[];

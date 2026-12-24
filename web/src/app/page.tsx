@@ -108,7 +108,7 @@ export default async function Home() {
               Fotos – komplett offline in der Android-App und auf Wunsch gemeinsam in der Cloud.
             </p>
             <div className="row" style={{ marginTop: 26 }}>
-              <a className="btn big btn-accent" href={apk.url}>
+              <a className="btn big btn-accent" href={apk.url} rel="noopener noreferrer">
                 <Icon name="download" /> Android-App laden{apk.version ? ` (${apk.version})` : ''}
               </a>
               {env.allowSignup ? (
@@ -148,6 +148,22 @@ export default async function Home() {
           </div>
         </div>
       </section>
+
+      {env.selfPickMap ? (
+        <section className="section" id="selbstpfluecken" style={{ paddingTop: 32, paddingBottom: 32 }}>
+          <div className="container">
+            <div className="cta-band">
+              <h2>Obst zum Selbstpflücken gesucht?</h2>
+              <p>Auf unserer Karte siehst du alle Bäume, an denen du kostenlos selbst pflücken darfst – ganz ohne Konto und für alle offen.</p>
+              <div className="row">
+                <Link className="btn big btn-accent" href="/selbstpfluecken">
+                  <Icon name="hand-heart-outline" /> Zur Selbstpflück-Karte
+                </Link>
+              </div>
+            </div>
+          </div>
+        </section>
+      ) : null}
 
       <section className="section surface" id="einblick">
         <div className="container">
