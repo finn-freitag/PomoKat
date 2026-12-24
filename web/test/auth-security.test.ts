@@ -191,12 +191,12 @@ describe('Kontolöschung (Art. 17 DSGVO)', () => {
     const anna = await makeUser('anna');
     const bernd = await makeUser('bernd');
     const t = uuid(), l = uuid();
-    await push(anna, ch('trees', t, { short_id: 'abc12', label: '1' }));
+    await push(anna, ch('trees', t, { short_id: 'abc23', label: '1' }));
     await share(anna, bernd, 'tree', t, 'edit');
     await push(bernd, ch('logs', l, { tree_id: t, type: 'kontrolle', date: '2026-05-01', notes: 'Alles ok' }));
     const [before] = await db.execute<{ created_by: string | null; user_name: string | null }>(sql`SELECT created_by, user_name FROM logs WHERE id = ${l}`);
     expect(before.created_by).toBe(bernd.id);
-    expect(before.user_name).toBe('bernd');
+    expect(before.user_name).toBe(bernd.display_name);
     const del = await deleteAccountById(bernd.id);
     expect(del).not.toBeNull();
     const [after] = await db.execute<{ created_by: string | null; user_name: string | null; notes: string }>(sql`SELECT created_by, user_name, notes FROM logs WHERE id = ${l}`);
