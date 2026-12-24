@@ -25,6 +25,11 @@ export function SiteFooter() {
         <div className="footer-col">
           <p className="footer-heading">PomoKat</p>
           <ul>
+            {env.selfPickMap ? (
+              <li>
+                <Link href="/selbstpfluecken">{t('nav.selfpick')}</Link>
+              </li>
+            ) : null}
             <li>
               <Link href="/funktionen">{t('nav.features')}</Link>
             </li>

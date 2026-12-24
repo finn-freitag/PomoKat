@@ -9,7 +9,7 @@ import { clusterTrees, resolveTileSource, STATUS_MARKER_COLORS, tileUrl, type De
 
 export type MapTree = { id: string; lat: number; lng: number; label: string | null; status: DeterminationStatus | null; pick?: boolean; selected?: boolean; title?: string; /** Öffentliche Seiten: Klick öffnet diese Seite */ href?: string };
 export type MapMeadow = { id: string; name: string; color: string; polygon: LatLng[] };
-export type MapMarker = { lat: number; lng: number; title: string };
+export type MapMarker = { lat: number; lng: number; title: string; /** Klick öffnet diese Seite */ href?: string };
 export type MapMode = 'view' | 'place' | 'draw';
 
 type Props = {
@@ -125,7 +125,9 @@ export default function LeafletMap(props: Props) {
       poly.addTo(data);
     }
     for (const mk of p.markers ?? []) {
-      L.circleMarker([mk.lat, mk.lng], { radius: 14, color: '#16130F', weight: 3, fillColor: '#F2C14E', fillOpacity: 0.9 }).bindTooltip(esc(mk.title)).addTo(data);
+      const circle = L.circleMarker([mk.lat, mk.lng], { radius: 14, color: '#16130F', weight: 3, fillColor: '#F2C14E', fillOpacity: 0.9 }).bindTooltip(esc(mk.title)).addTo(data);
+      const { href } = mk;
+      if (href) circle.on('click', () => window.location.assign(href));
     }
     const b = map.getBounds();
     const nodes = clusterTrees(p.trees, {

@@ -15,7 +15,7 @@ export const RESERVED_USERNAMES = new Set([
   'download', 'downloads', 'apk', 'docs', 'doku', 'hilfe', 'help', 'support', 'about', 'ueber', 'kontakt', 'contact',
   'funktionen', 'features', 'mitmachen', 'beitragen', 'contributing', 'faq', 'anleitung', 'install', 'installieren', 'screenshots',
   'pomokat', 'root', 'system', 'null', 'undefined', 'me', 'ich', 'user', 'users', 'u', 'w', 'www', 'mail', 'cloud', 'selfhost',
-  'selbsthosten', 'health', 'status', 'baum', 'baeume', 'flaeche', 'flaechen', 'sorten', 'qr', 'share', 'shares', 'freigaben',
+  'selbsthosten', 'selbstpfluecken', 'health', 'status', 'baum', 'baeume', 'flaeche', 'flaechen', 'sorten', 'qr', 'share', 'shares', 'freigaben',
 ]);
 
 export type UsernameError = 'length' | 'chars' | 'reserved' | 'edge';

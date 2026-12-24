@@ -149,6 +149,22 @@ export default async function Home() {
         </div>
       </section>
 
+      {env.selfPickMap ? (
+        <section className="section" id="selbstpfluecken" style={{ paddingTop: 32, paddingBottom: 32 }}>
+          <div className="container">
+            <div className="cta-band">
+              <h2>Obst zum Selbstpflücken gesucht?</h2>
+              <p>Auf unserer Karte siehst du alle Bäume, an denen du kostenlos selbst pflücken darfst – ganz ohne Konto und für alle offen.</p>
+              <div className="row">
+                <Link className="btn big btn-accent" href="/selbstpfluecken">
+                  <Icon name="hand-heart-outline" /> Zur Selbstpflück-Karte
+                </Link>
+              </div>
+            </div>
+          </div>
+        </section>
+      ) : null}
+
       <section className="section surface" id="einblick">
         <div className="container">
           <div className="section-head">

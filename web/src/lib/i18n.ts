@@ -21,6 +21,7 @@ const de = {
   'nav.signup': 'Registrieren',
   'nav.logout': 'Abmelden',
   'nav.dashboard': 'Zur Übersicht',
+  'nav.selfpick': 'Selbstpflücken',
   'nav.features': 'Funktionen',
   'nav.download': 'App laden',
   'nav.help': 'Hilfe & FAQ',

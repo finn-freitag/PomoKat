@@ -61,13 +61,15 @@ Sofern auf dieser Instanz der E-Mail-Versand aktiviert ist, senden wir E-Mails z
 
 Standardmäßig sind dein Profil sowie alle Flächen und Bäume privat. Erst wenn du einzelne Kacheln, Flächen oder Bäume ausdrücklich auf „öffentlich“ stellst oder gezielt für andere Benutzerkonten freigibst, werden die ausgewählten Angaben angezeigt (Art. 6 Abs. 1 lit. a bzw. lit. b DSGVO).
 
+Öffentlich freigegebene Bäume, die als „Selbstpflücken erlaubt“ markiert sind, erscheinen zusätzlich gesammelt auf der für alle einsehbaren Selbstpflück-Karte (`/selbstpfluecken`) – mit genauer oder ungefährer Position, je nach deiner Einstellung. [Absatz entfernen, falls `SELF_PICK_MAP` nicht aktiviert ist.]
+
 Interne Felder wie Pflegenotizen, Eigentümer-/Adressangaben, Flurstücks- und Förderdaten, Vitalität, Schäden und Habitatmerkmale werden niemals öffentlich angezeigt.
 
 ## 8. Externe Luftbild- und Kartenquellen
 
 Für die Kartendarstellung können Luftbilder und Kartenkacheln externer Anbieter geladen werden. Dabei überträgt dein Browser bzw. die App technisch bedingt deine IP-Adresse an den jeweiligen Kachelserver. Der Browser sendet dabei keinen `Referer`-Header (`referrerPolicy="no-referrer"`).
 
-- **Öffentliche Seiten (`/b/…`, `/w/…`, `/<username>`):** Externe Luftbilder von **Esri World Imagery** (Esri Inc., 380 New York Street, Redlands, CA 92373, USA) werden erst geladen, nachdem du ausdrücklich auf **„Luftbildkarte laden“** geklickt hast (2-Klick-Lösung, Art. 6 Abs. 1 lit. a DSGVO). Du kannst eine gemerkte Sitzungs-Einwilligung jederzeit direkt unter der Karte widerrufen.
+- **Öffentliche Seiten (`/b/…`, `/w/…`, `/<username>`, `/selbstpfluecken`):** Externe Luftbilder von **Esri World Imagery** (Esri Inc., 380 New York Street, Redlands, CA 92373, USA) werden erst geladen, nachdem du ausdrücklich auf **„Luftbildkarte laden“** geklickt hast (2-Klick-Lösung, Art. 6 Abs. 1 lit. a DSGVO). Du kannst eine gemerkte Sitzungs-Einwilligung jederzeit direkt unter der Karte widerrufen.
   **Hinweis zur Drittlandübermittlung:** Esri Inc. hat seinen Sitz in den USA. Eine Übermittlung erfolgt auf Grundlage deiner ausdrücklichen Einwilligung bzw. gemäß EU-US Data Privacy Framework / Standardvertragsklauseln.
 - **Eingeloggter Bereich & Mobile-App:** In den Einstellungen kannst du selbst wählen, welche Kartenquelle genutzt wird:
   - *Esri World Imagery* (Esri Inc., USA),

@@ -51,6 +51,11 @@ export const env = {
   databaseUrl: process.env.DATABASE_URL ?? 'postgres://pomokat:pomokat@localhost:5432/pomokat',
   secret: process.env.SECRET ?? '',
   allowSignup: bool(process.env.ALLOW_SIGNUP, true),
+  /**
+   * Öffentliche Selbstpflück-Karte (/selbstpfluecken) samt Menüpunkt und Hinweis auf der Startseite.
+   * Ohne Angabe aus: Bestehende Instanzen veröffentlichen die Sammelkarte erst nach bewusster Entscheidung.
+   */
+  selfPickMap: bool(process.env.SELF_PICK_MAP, false),
   requireEmailVerification: bool(process.env.REQUIRE_EMAIL_VERIFICATION, false),
   trustProxyHops: proxyHops(),
   /** Diese E-Mail-Adresse wird bei der Registrierung (bzw. nach Bestätigung) Administrator. */

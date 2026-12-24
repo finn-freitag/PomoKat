@@ -15,6 +15,7 @@ Technik: Next.js 16 (App Router, TypeScript strict), PostgreSQL mit Drizzle ORM,
 - **Export:** GeoJSON (QGIS, Behörden), CSV und vollständige Datensicherung.
 - **QR-Plaketten:** für Bäume (Kurz-URL `/b/<short_id>`, Sorte groß aufgedruckt) und für ganze Wiesen (`/w/<short_id>`), PDF/SVG einzeln oder als A4-Bogen (85 × 55 mm).
 - **Öffentliche Wiesenseite `/w/<short_id>`** mit Karte, Sorten, Reifekalender („Was ist wann reif?“), allen öffentlichen Bäumen und optionalem öffentlichen Text.
+- **Selbstpflück-Karte `/selbstpfluecken`** (optional, `SELF_PICK_MAP=true`): für alle Besucher einsehbare Karte und Liste aller Bäume der Instanz, die öffentlich freigegeben und als „Selbstpflücken erlaubt“ markiert sind. Bäume mit „ungefährer“ Position erscheinen nur als gerundeter Kreis, solche mit verborgener Position gar nicht. Mit `false` (oder ohne Angabe) gibt es weder Seite noch Menüpunkt noch Hinweis auf der Startseite.
 - **Profilbilder:** eigenes Profilbild für die Profilseite; je Baum ein Foto als Profilbild der Infoseite.
 - **Profilseite `/<username>`** aus Kacheln (Über mich, Kennzahlen, Karte, Ernte, Bäume, Sorten, Flächen, Selbstpflücken), jeweils ein/aus, sortierbar, öffentlich/privat. Komplett privates Profil möglich (404 für Fremde).
 - **Sichtbarkeit:** Standard privat. Vererbung Konto → Fläche → Baum mit Hauptschalter, Position exakt/ungefähr/gar nicht, Fotos, Ertragsdaten, Selbstpflücken. Pflegenotizen, Eigentümer-/Adressangaben und Anmeldedaten sind nie öffentlich.
@@ -56,7 +57,7 @@ pomokat.example.org {
 }
 ```
 
-Alle Einstellungen stehen kommentiert in [`.env.example`](.env.example): Basis-URL, Secret, Datenbank, SMTP (optional), `ALLOW_SIGNUP`, `ADMIN_EMAIL`, `TRUST_PROXY_HOPS`, Foto-Speicher (Volume oder S3-kompatibel), Impressum und Datenschutzerklärung (Markdown direkt oder als Datei über `*_FILE`).
+Alle Einstellungen stehen kommentiert in [`.env.example`](.env.example): Basis-URL, Secret, Datenbank, SMTP (optional), `ALLOW_SIGNUP`, `SELF_PICK_MAP`, `ADMIN_EMAIL`, `TRUST_PROXY_HOPS`, Foto-Speicher (Volume oder S3-kompatibel), Impressum und Datenschutzerklärung (Markdown direkt oder als Datei über `*_FILE`).
 
 ### Betrieb
 

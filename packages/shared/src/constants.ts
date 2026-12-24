@@ -518,7 +518,7 @@ export const VISIBILITY_LABELS: Record<VisibilityFlag, string> = {
   plantingYear: 'Pflanzjahr, Stammform & Baummaße',
   photos: 'Fotos',
   yields: 'Ertragsdaten in Statistiken',
-  selfPick: 'Hinweis „Selbstpflücken erlaubt“',
+  selfPick: 'Hinweis „Selbstpflücken erlaubt“ & Selbstpflück-Karte',
 };
 
 export const VISIBILITY_FLAGS = Object.keys(VISIBILITY_LABELS) as VisibilityFlag[];

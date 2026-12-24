@@ -109,6 +109,49 @@ export async function isPhotoPublic(photoId: string): Promise<boolean> {
   return v.listed && (v.photos || r.cover_photo_id === photoId);
 }
 
+/** Ort auf der Selbstpflück-Karte: eine öffentliche Fläche mit ihren Pflückbäumen oder ein einzelner Baum. */
+export type SelfPickPlace = { key: string; name: string | null; shortId: string | null; trees: PublicTree[] };
+
+/**
+ * Alle Bäume der Instanz, an denen öffentlich gepflückt werden darf (/selbstpfluecken).
+ * Es gelten dieselben Freigaben wie auf den Infoseiten – unabhängig vom Betrachter, damit
+ * niemand eigene private Bäume auf der öffentlichen Karte vermutet. Bäume mit verborgener
+ * Position fehlen ganz, ebenso abgegangene Bäume und gesperrte Konten.
+ */
+export async function selfPickPlaces(): Promise<SelfPickPlace[]> {
+  const candidates = await db.execute<RawTree & { default_visibility: VisibilityOverride }>(sql`
+    SELECT ${TREE_COLS}, u.default_visibility
+    FROM trees t JOIN users u ON u.id = t.owner_id
+    LEFT JOIN meadows m ON m.id = t.meadow_id AND m.deleted_at IS NULL
+    WHERE t.deleted_at IS NULL AND u.disabled_at IS NULL AND t.lat IS NOT NULL AND t.lng IS NOT NULL
+      AND COALESCE(t.self_pick, m.self_pick, 0) = 1
+    ORDER BY lower(m.name) NULLS LAST, length(t.label) NULLS LAST, t.label, t.created_at`);
+  const meadowIds = [...new Set(candidates.flatMap((t) => (t.meadow_id ? [t.meadow_id] : [])))];
+  const meadows = meadowIds.length
+    ? await db.execute<RawMeadow>(sql`SELECT ${MEADOW_COLS} FROM meadows m WHERE m.deleted_at IS NULL AND m.id IN (${sql.join(meadowIds.map((i) => sql`${i}`), sql`, `)})`)
+    : [];
+  const mById = new Map(meadows.map((m) => [m.id, m]));
+  const meadowOf = (t: RawTree) => (t.meadow_id ? (mById.get(t.meadow_id) ?? null) : null);
+
+  const listed = candidates.filter((t) => treeVisibility(t.default_visibility, meadowOf(t), t).listed);
+  const graftsByTree = new Map<string, RawGraft[]>();
+  for (const g of await graftsFor(listed.map((t) => t.id))) graftsByTree.set(g.tree_id, [...(graftsByTree.get(g.tree_id) ?? []), g]);
+
+  const places = new Map<string, SelfPickPlace>();
+  for (const raw of listed) {
+    const meadow = meadowOf(raw);
+    const t = filterTree(raw, meadow, raw.default_visibility, graftsByTree.get(raw.id) ?? []);
+    if (!t || !t.self_pick || !t.position || t.gone) continue;
+    // Nur öffentliche Flächen fassen Bäume zusammen (meadow_name fehlt bei privaten)
+    const publicMeadow = meadow && t.meadow_name != null ? meadow : null;
+    const key = publicMeadow?.id ?? t.id;
+    const place = places.get(key) ?? { key, name: publicMeadow?.name ?? null, shortId: publicMeadow?.short_id ?? null, trees: [] };
+    place.trees.push(t);
+    places.set(key, place);
+  }
+  return [...places.values()];
+}
+
 export type ProfileData = {
   trees: PublicTree[];
   meadows: PublicMeadow[];

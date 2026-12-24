@@ -38,6 +38,11 @@ const ENV_VARS = [
     desc: 'true oder false – nach Einrichtung eigener Vereinskonten einfach auf false setzen, um weitere Registrierungen zu schließen.',
   },
   {
+    name: 'SELF_PICK_MAP',
+    required: false,
+    desc: 'true schaltet die öffentliche Selbstpflück-Karte (/selbstpfluecken) samt Menüpunkt und Startseiten-Hinweis ein. Bei false oder ohne Angabe gibt es sie nicht.',
+  },
+  {
     name: 'SMTP_HOST / SMTP_*',
     required: false,
     desc: 'Optional für E-Mail-Bestätigung, Passwort-Reset und Admin-Nachrichten. Ohne SMTP hilft das CLI-Admin-Werkzeug.',
