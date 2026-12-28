@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { setSetting, type Settings } from '@/db/repo';
 import type { IconName } from '@/domain/constants';
-import { STATE_DOP_SOURCES, TILE_SOURCES } from '@/map/tileSources';
+import { DEFAULT_TILE_SOURCE, STATE_DOP_SOURCES, TILE_SOURCES } from '@/map/tileSources';
 import { createDemoMeadow } from '@/services/demoMeadow';
 import type { LatLng } from '@pomokat/shared';
 import { colors, font, space } from '@/theme';
@@ -41,7 +41,7 @@ export function OnboardingModal({
 }) {
   const insets = useSafeAreaInsets();
   const [name, setName] = useState(settings.userName);
-  const [tileId, setTileId] = useState(settings.tileSource || 'esri');
+  const [tileId, setTileId] = useState(settings.tileSource || DEFAULT_TILE_SOURCE);
   const [busy, setBusy] = useState<'demo' | 'empty' | null>(null);
 
   if (!visible) return null;
@@ -140,9 +140,9 @@ export function OnboardingModal({
               <Input value={name} onChangeText={setName} placeholder="Vor- und Nachname" />
             </Field>
 
-            <Field label="Luftbild wählen" hint="Amtliche Open-Data-Orthophotos (DOP) bieten höchste Schärfe und erlauben Offline-Downloads.">
+            <Field label="Karte wählen" hint="Wähle dein Bundesland für amtliche Luftbilder (DOP) mit hoher Schärfe und Offline-Download. Die Straßenkarte funktioniert überall. Ändern kannst du das jederzeit unter „Mehr“.">
               <Row wrap gap={space.xs}>
-                <Chip label="Esri Weltweit" selected={tileId === 'esri'} onPress={() => setTileId('esri')} />
+                <Chip label="Straßenkarte (OSM)" selected={tileId === DEFAULT_TILE_SOURCE} onPress={() => setTileId(DEFAULT_TILE_SOURCE)} />
                 {STATE_DOP_SOURCES.map((d) => (
                   <Chip
                     key={d.id}

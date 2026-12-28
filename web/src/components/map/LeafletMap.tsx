@@ -97,7 +97,8 @@ export default function LeafletMap(props: Props) {
       maxNativeZoom: src.maxNativeZoom,
       maxZoom: 22,
       attribution: esc(src.attribution),
-      referrerPolicy: 'no-referrer',
+      // OpenStreetMap liefert ohne Referer nur Sperrkacheln; übertragen wird nur die Domain.
+      referrerPolicy: src.id === 'osm' ? 'strict-origin' : 'no-referrer',
     }) as Leaflet.Layer;
     s.tiles.addTo(map);
     (s.tiles as Leaflet.TileLayer).bringToBack();

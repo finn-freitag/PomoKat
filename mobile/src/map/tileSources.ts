@@ -1,6 +1,7 @@
 // Kachelquellen liegen im gemeinsamen Paket (App und Web).
 export {
   buildCustomWmsUrl,
+  DEFAULT_TILE_SOURCE,
   isValidTileTemplate,
   isValidXyzTemplate,
   parseCustomWmsUrl,

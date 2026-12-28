@@ -15,7 +15,7 @@ import { formatArea, polygonArea } from '@/lib/geo';
 import { canEdit } from '@/domain/types';
 import { goToMap } from '@/lib/nav';
 import { useData } from '@/lib/store';
-import { resolveTileSource } from '@/map/tileSources';
+import { DEFAULT_TILE_SOURCE, resolveTileSource } from '@/map/tileSources';
 import { colors, font, space } from '@/theme';
 
 const THREE_YEARS = 3 * 365.25 * 86400000;
@@ -44,7 +44,7 @@ export default function MeadowScreen() {
   const onMeadow = new Set(trees.map((t) => t.id));
   const pollination = pollinationWarnings(polTrees).filter((w) => onMeadow.has(w.tree_id));
   const year = new Date().getFullYear();
-  const activeSource = resolveTileSource(settings?.tileSource ?? 'esri', settings?.customTileUrl ?? '');
+  const activeSource = resolveTileSource(settings?.tileSource ?? DEFAULT_TILE_SOURCE, settings?.customTileUrl ?? '');
   const coveringRegion = meadow.polygon.length >= 3 ? findCoveringRegion(meadow.polygon, offlineRegions, activeSource.id) : null;
   const offlineComplete = coveringRegion ? isRegionComplete(coveringRegion) : false;
 

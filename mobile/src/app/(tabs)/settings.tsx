@@ -116,7 +116,7 @@ function SettingsForm({ s }: { s: Settings }) {
         </Card>
       ) : null}
 
-      <SectionTitle>Luftbild</SectionTitle>
+      <SectionTitle>Karte und Luftbild</SectionTitle>
       <View style={{ gap: space.sm }}>
         {[
           ...TILE_SOURCES.filter((t) => !t.id.endsWith('_dop')),
@@ -204,7 +204,7 @@ function SettingsForm({ s }: { s: Settings }) {
           </Card>
         ) : null}
         <T muted size={font.small}>
-          Hinweis: Kartenkacheln werden direkt vom gewählten Anbieter geladen (dabei wird technisch bedingt deine IP-Adresse übermittelt; Esri hat seinen Sitz in den USA, die amtlichen DOP-Dienste der Bundesländer laufen auf Servern deutscher Behörden).
+          Hinweis: Kartenkacheln werden direkt vom gewählten Anbieter geladen (dabei wird technisch bedingt deine IP-Adresse übermittelt; OpenStreetMap wird von der OpenStreetMap Foundation in Großbritannien betrieben, die amtlichen DOP-Dienste der Bundesländer laufen auf Servern deutscher Behörden).
         </T>
       </View>
 

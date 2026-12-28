@@ -57,7 +57,7 @@
 
 PomoKat besteht aus einer **offline-fähigen Android-App** (nutzbar ganz ohne Konto) und einer **selbst hostbaren Web-Cloud** für Synchronisation, Teamarbeit, Auswertungen und QR-Plaketten:
 
-- **Karte & Offline-Luftbilder:** Flächen als Polygon zeichnen, Bäume per Fadenkreuz oder 8-Sekunden-GPS-Mittelung verorten, Kompass-Blickrichtung auf der Karte sowie performantes Marker-Clustering für große Bestände (500+ Bäume). Unterstützt Esri World Imagery, amtliche Open-Data-Orthophotos aus 9 Bundesländern (BW, BY, BB, HE, NI, NRW, RLP, SN, TH via WMS), OpenStreetMap sowie eigene HTTPS-XYZ- und WMS-Quellen – inkl. Offline-Kartenverwaltung mit Gebietsauswahl und Abdeckungs-Overlay.
+- **Karte & Offline-Luftbilder:** Flächen als Polygon zeichnen, Bäume per Fadenkreuz oder 8-Sekunden-GPS-Mittelung verorten, Kompass-Blickrichtung auf der Karte sowie performantes Marker-Clustering für große Bestände (500+ Bäume). Unterstützt amtliche Open-Data-Orthophotos aus 9 Bundesländern (BW, BY, BB, HE, NI, NRW, RLP, SN, TH via WMS), OpenStreetMap als Straßenkarte sowie eigene HTTPS-XYZ- und WMS-Quellen – inkl. Offline-Kartenverwaltung mit Gebietsauswahl und Abdeckungs-Overlay.
 - **Pomologie & Mehrsortenbäume:** 162 vorinstallierte Obstsorten (erweiterbar), beliebig viele Sorten pro Baum, Bestimmungshistorie (Status, Bestimmer/in, Methode, Belegfrüchte), strukturierte Bestimmungsfotos (Längs-/Querschnitt, Kelch, Stiel, Blüte, Blatt, Habitus) und automatischer Befruchter-Hinweis für triploide Apfelsorten.
 - **Pflege, Erträge & Kataster:** 2-Tap-Erfassung draußen auf der Wiese, Diktierfunktion, Sammel-Einsätze mit Arbeitsstunden, Pflegeplanung, Ertrags-/Alternanz-Verlauf, Stamm- und Kronenmaße, Vitalität, Schäden (inkl. Feuerbrand-Hinweis) und Habitatmerkmale.
 - **QR-Plaketten & öffentliche Seiten:** Druckfertige PDF- und SVG-Plaketten (einzeln oder A4-Bogen) mit dauerhaften Kurz-URLs für Bäume (`/b/<id>`) und Wiesen (`/w/<id>` mit Reifekalender) sowie konfigurierbaren Profilseiten (`/<username>`).
@@ -68,9 +68,9 @@ PomoKat besteht aus einer **offline-fähigen Android-App** (nutzbar ganz ohne Ko
 
 | Teil | Ordner | Stand | Beschreibung |
 | --- | --- | --- | --- |
-| **Mobile-App** (React Native / Expo) | [`mobile/`](mobile/) | 1.1 | Offline-App für den Feldeinsatz mit SQLite, Offline-Karten & optionalem Cloud-Sync |
-| **PomoKat-Cloud** (Next.js / PostgreSQL) | [`web/`](web/) | 1.1 | Website, Dashboard, Sync-API, QR-Plaketten, Freigaben, Admin-Konsole & Docker-Setup |
-| **Gemeinsamer Code** | [`packages/shared/`](packages/shared/) | 1.1 | Typen, 162 Sorten, Geo, Sichtbarkeit, Filter, Exporte & Sync-Protokoll |
+| **Mobile-App** (React Native / Expo) | [`mobile/`](mobile/) | 1.2 | Offline-App für den Feldeinsatz mit SQLite, Offline-Karten & optionalem Cloud-Sync |
+| **PomoKat-Cloud** (Next.js / PostgreSQL) | [`web/`](web/) | 1.2 | Website, Dashboard, Sync-API, QR-Plaketten, Freigaben, Admin-Konsole & Docker-Setup |
+| **Gemeinsamer Code** | [`packages/shared/`](packages/shared/) | 1.2 | Typen, 162 Sorten, Geo, Sichtbarkeit, Filter, Exporte & Sync-Protokoll |
 
 ## Schnellstart
 
@@ -104,7 +104,7 @@ Details zu App und Cloud stehen in [`mobile/README.md`](mobile/README.md) und [`
 
 ## Releases
 
-Jeder Push auf den Branch `release` baut über GitHub Actions eine signierte Android-APK, veröffentlicht sie unter [Releases](../../releases) und baut mit demselben Tag das Docker-Image `ghcr.io/finn-freitag/pomokat-web` (`amd64` und `arm64`). Auch manuell erstellte Releases bekommen ein Image.
+Jeder Push auf den Branch `release` baut über GitHub Actions eine signierte Android-APK und ein App-Bundle (`.aab`), veröffentlicht beide unter [Releases](../../releases), lädt das Bundle zu Google Play hoch (sobald das Secret `PLAY_SERVICE_ACCOUNT_JSON` gesetzt ist, siehe [Workflow](.github/workflows/android-release.yml)) und baut mit demselben Tag das Docker-Image `ghcr.io/finn-freitag/pomokat-web` (`amd64` und `arm64`). Auch manuell erstellte Releases bekommen ein Image.
 
 ## Lizenz
 

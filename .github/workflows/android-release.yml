@@ -1,6 +1,7 @@
 # Baut die Android-App und veröffentlicht sie als GitHub-Release,
 # sobald neue Commits auf den Branch "release" kommen. Anschließend wird mit
-# demselben Tag das Docker-Image der PomoKat-Cloud gebaut (docker-image.yml).
+# demselben Tag das Docker-Image der PomoKat-Cloud gebaut (docker-image.yml) und
+# das App-Bundle (.aab) zu Google Play hochgeladen.
 # Hinweis: Releases, die hier mit GITHUB_TOKEN entstehen, lösen keine weiteren
 # Workflows aus – deshalb wird der Docker-Build direkt als Job eingehängt.
 #
@@ -11,6 +12,12 @@
 #   ANDROID_KEY_ALIAS         – Alias des Schlüssels
 #   ANDROID_KEY_PASSWORD      – Passwort des Schlüssels
 # Fehlen sie, wird mit dem (wechselnden) Debug-Schlüssel signiert.
+#
+# Google Play (optional, ohne das Secret wird der Upload übersprungen):
+#   Secret   PLAY_SERVICE_ACCOUNT_JSON – JSON-Schlüssel des Google-Cloud-Dienstkontos
+#   Variable PLAY_TRACK  – Ziel: internal (Standard), alpha (geschlossener Test), beta (offener Test), production
+#   Variable PLAY_STATUS – completed (Standard) oder draft (Entwurf, nötig solange die App noch nie veröffentlicht wurde)
+# Der Text „Neuerungen“ kommt aus mobile/store/whatsnew/whatsnew-de-DE (höchstens 500 Zeichen).
 
 name: Android Release
 
@@ -101,6 +108,11 @@ jobs:
             zip -qd "$AAB_OUT" 'META-INF/*' || true
             jarsigner -keystore "$RUNNER_TEMP/release.jks" -storepass:env KEYSTORE_PASSWORD \
               -keypass:env KEY_PASSWORD "$AAB_OUT" "$KEY_ALIAS" > /dev/null
+            jarsigner -verify "$AAB_OUT" | grep -q 'jar verified'
+            # Für Google Play müssen Paketname und Mikrofon-Berechtigung stimmen
+            "$BT/aapt2" dump badging "$APK_OUT" > "$RUNNER_TEMP/badging.txt"
+            grep -q "^package: name='com.finnfreitag.pomokat'" "$RUNNER_TEMP/badging.txt"
+            grep -q "android.permission.RECORD_AUDIO" "$RUNNER_TEMP/badging.txt"
             echo "AAB_PATH=$AAB_OUT" >> "$GITHUB_ENV"
             rm -f "$RUNNER_TEMP/release.jks"
           else
@@ -120,10 +132,47 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${{ steps.version.outputs.tag }}" "$APK_PATH" \
+          gh release create "${{ steps.version.outputs.tag }}" "$APK_PATH" ${AAB_PATH:+"$AAB_PATH"} \
             --target "${{ github.sha }}" \
             --title "PomoKat ${{ steps.version.outputs.version }} (Build ${{ steps.version.outputs.code }})" \
             --generate-notes
+
+  # App-Bundle zu Google Play hochladen. Eigener Job, damit der Build-Code das Dienstkonto nie sieht.
+  play:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      PLAY_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+    steps:
+      - name: Hinweis, falls Google Play nicht eingerichtet ist
+        if: ${{ env.PLAY_JSON == '' }}
+        run: echo "::notice::PLAY_SERVICE_ACCOUNT_JSON fehlt – Upload zu Google Play übersprungen."
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ env.PLAY_JSON != '' }}
+        with:
+          sparse-checkout: mobile/store
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ env.PLAY_JSON != '' }}
+        with:
+          name: PomoKat-${{ needs.build.outputs.tag }}
+          path: bundle
+
+      - name: Zu Google Play hochladen
+        if: ${{ env.PLAY_JSON != '' }}
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.finnfreitag.pomokat
+          releaseFiles: bundle/*.aab
+          releaseName: ${{ needs.build.outputs.tag }}
+          tracks: ${{ vars.PLAY_TRACK || 'internal' }}
+          status: ${{ vars.PLAY_STATUS || 'completed' }}
+          whatsNewDirectory: mobile/store/whatsnew
 
   # Docker-Image der Cloud mit demselben Tag (ein aufgerufener Workflow erhält höchstens diese Rechte)
   docker:

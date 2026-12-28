@@ -26,15 +26,18 @@ export type TileSource = {
   center?: { lat: number; lng: number; zoom: number };
 };
 
+/** Voreinstellung und Rückfall für unbekannte Quellen: weltweit verfügbar, ohne Schlüssel nutzbar. */
+export const DEFAULT_TILE_SOURCE = 'osm';
+
 export const TILE_SOURCES: TileSource[] = [
   {
-    id: 'esri',
-    name: 'Esri World Imagery',
-    shortName: 'Esri',
-    description: 'Weltweites Luftbild, gute Schärfe in den meisten Regionen.',
+    id: 'osm',
+    name: 'OpenStreetMap',
+    shortName: 'OSM',
+    description: 'Straßenkarte, weltweit verfügbar.',
     kind: 'xyz',
-    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-    attribution: 'Luftbild © Esri, Maxar, Earthstar Geographics',
+    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    attribution: '© OpenStreetMap-Mitwirkende',
     maxNativeZoom: 19,
     allowBulkDownload: false,
   },
@@ -154,17 +157,6 @@ export const TILE_SOURCES: TileSource[] = [
     maxNativeZoom: 20,
     allowBulkDownload: true,
     center: { lat: 50.9014, lng: 11.0348, zoom: 13 },
-  },
-  {
-    id: 'osm',
-    name: 'OpenStreetMap',
-    shortName: 'OSM',
-    description: 'Straßenkarte – hilfreich zur Orientierung.',
-    kind: 'xyz',
-    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-    attribution: '© OpenStreetMap-Mitwirkende',
-    maxNativeZoom: 19,
-    allowBulkDownload: false,
   },
 ];
 
@@ -366,7 +358,7 @@ export function resolveTileSource(id: string, customUrl: string): TileSource {
       };
     }
   }
-  return TILE_SOURCES.find((s) => s.id === id) ?? TILE_SOURCES[0];
+  return TILE_SOURCES.find((s) => s.id === id) ?? TILE_SOURCES.find((s) => s.id === DEFAULT_TILE_SOURCE)!;
 }
 
 const ORIGIN = 20037508.342789244;

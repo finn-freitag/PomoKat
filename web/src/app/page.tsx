@@ -61,7 +61,7 @@ const HIGHLIGHTS = [
   {
     icon: 'map-outline',
     title: 'Amtliche Luftbilder & GPS-Mittelung',
-    text: 'Esri World Imagery, amtliche DOPs (z. B. NRW, Bayern), OpenStreetMap oder eigene XYZ-Kacheln – plus 8-Sekunden-GPS-Mittelung unter Baumkronen.',
+    text: 'Amtliche Luftbilder (DOP) für 9 Bundesländer, OpenStreetMap oder eigene XYZ-Kacheln – plus 8-Sekunden-GPS-Mittelung unter Baumkronen.',
   },
   {
     icon: 'content-cut',

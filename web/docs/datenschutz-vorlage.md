@@ -67,15 +67,13 @@ Interne Felder wie Pflegenotizen, Eigentümer-/Adressangaben, Flurstücks- und F
 
 ## 8. Externe Luftbild- und Kartenquellen
 
-Für die Kartendarstellung können Luftbilder und Kartenkacheln externer Anbieter geladen werden. Dabei überträgt dein Browser bzw. die App technisch bedingt deine IP-Adresse an den jeweiligen Kachelserver. Der Browser sendet dabei keinen `Referer`-Header (`referrerPolicy="no-referrer"`).
+Für die Kartendarstellung können Luftbilder und Kartenkacheln externer Anbieter geladen werden. Dabei überträgt dein Browser bzw. die App technisch bedingt deine IP-Adresse an den jeweiligen Kachelserver. Der Browser sendet dabei keinen `Referer`-Header. Ausnahme ist OpenStreetMap: Die Nutzungsregeln verlangen ihn, übertragen wird nur die Domain dieser Website, nicht die aufgerufene Seite.
 
-- **Öffentliche Seiten (`/b/…`, `/w/…`, `/<username>`, `/selbstpfluecken`):** Externe Luftbilder von **Esri World Imagery** (Esri Inc., 380 New York Street, Redlands, CA 92373, USA) werden erst geladen, nachdem du ausdrücklich auf **„Luftbildkarte laden“** geklickt hast (2-Klick-Lösung, Art. 6 Abs. 1 lit. a DSGVO). Du kannst eine gemerkte Sitzungs-Einwilligung jederzeit direkt unter der Karte widerrufen.
-  **Hinweis zur Drittlandübermittlung:** Esri Inc. hat seinen Sitz in den USA. Eine Übermittlung erfolgt auf Grundlage deiner ausdrücklichen Einwilligung bzw. gemäß EU-US Data Privacy Framework / Standardvertragsklauseln.
+- **Öffentliche Seiten (`/b/…`, `/w/…`, `/<username>`, `/selbstpfluecken`):** Kartenbilder von **OpenStreetMap** (OpenStreetMap Foundation, Vereinigtes Königreich) werden erst geladen, nachdem du ausdrücklich auf **„Karte laden“** geklickt hast (2-Klick-Lösung, Art. 6 Abs. 1 lit. a DSGVO). Du kannst eine gemerkte Sitzungs-Einwilligung jederzeit direkt unter der Karte widerrufen.
+  **Hinweis zur Drittlandübermittlung:** Für das Vereinigte Königreich besteht ein Angemessenheitsbeschluss der EU-Kommission (Art. 45 DSGVO). Die OpenStreetMap Foundation liefert Kacheln über ein weltweites Servernetz aus. Einzelheiten stehen in ihrer [Datenschutzerklärung](https://osmfoundation.org/wiki/Privacy_Policy).
 - **Eingeloggter Bereich & Mobile-App:** In den Einstellungen kannst du selbst wählen, welche Kartenquelle genutzt wird:
-  - *Esri World Imagery* (Esri Inc., USA),
-  - *DOP Nordrhein-Westfalen* (Bezirksregierung Köln / Geobasis NRW, Deutschland),
-  - *DOP40 Bayern* (Bayerische Vermessungsverwaltung, Deutschland),
-  - *OpenStreetMap* (OpenStreetMap Foundation, Vereinigtes Königreich / EU),
+  - *OpenStreetMap* (OpenStreetMap Foundation, Vereinigtes Königreich),
+  - amtliche Luftbilder (DOP) der Landesvermessung von Baden-Württemberg, Bayern, Brandenburg/Berlin, Hessen, Niedersachsen, Nordrhein-Westfalen, Rheinland-Pfalz, Sachsen und Thüringen (Behörden in Deutschland),
   - oder eine selbst eingetragene HTTPS-Kachel-URL.
 
 ## 9. Optionale Diktierfunktion (Spracherkennung)

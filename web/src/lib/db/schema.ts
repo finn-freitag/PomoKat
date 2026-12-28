@@ -53,7 +53,7 @@ export const users = pgTable(
     disabled_at: timestamp('disabled_at', { withTimezone: true }),
     profile: jsonb('profile').$type<ProfileSettings>(),
     default_visibility: jsonb('default_visibility').$type<VisibilityOverride>(),
-    tile_source: text('tile_source').notNull().default('esri'),
+    tile_source: text('tile_source').notNull().default('osm'),
     custom_tile_url: text('custom_tile_url').notNull().default(''),
     /** Profilbild (Dateischlüssel im Foto-Speicher), nur Web */
     avatar_key: text('avatar_key'),

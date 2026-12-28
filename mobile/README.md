@@ -14,7 +14,7 @@ Offline-App (React Native mit Expo SDK 58), mit der man Streuobstbäume direkt a
 
 - **Karte und Flächen:** Wiesen bzw. Flurstücke als Polygon auf dem Luftbild zeichnen (Ecken antippen oder am Fadenkreuz setzen, Ecken verschieben). Die Fläche wird automatisch berechnet.
 - **Bäume verorten:** Fadenkreuz auf den Stamm im Luftbild schieben. Alternativ **GPS mitteln**: 8 Sekunden lang wird gemessen und nach Genauigkeit gewichtet, weil GPS unter Baumkronen 3–5 m abweicht. Ein Baum, der innerhalb einer Fläche gesetzt wird, wird ihr automatisch zugeordnet.
-- **Luftbilder:** Esri World Imagery, amtliche Open-Data-DOPs für 9 Bundesländer (BW, BY, BB, HE, NI, NRW, RLP, SN, TH via WMS), OpenStreetMap sowie eigene XYZ- oder WMS-Quellen.
+- **Karten und Luftbilder:** Amtliche Open-Data-DOPs für 9 Bundesländer (BW, BY, BB, HE, NI, NRW, RLP, SN, TH via WMS), OpenStreetMap (Voreinstellung) sowie eigene XYZ- oder WMS-Quellen.
 - **Große Bestände, Kompass & QR-Scanner:** Räumliches Marker-Clustering auf der Karte (500+ Bäume), Kompass-Blickrichtungsanzeige mit Blickkegel sowie integrierter Offline-QR-Code-Scanner (direkt per lokaler `short_id` ins Baumprofil).
 - **Onboarding & Beispielwiese:** Geführter Einstieg beim ersten Start mit optionaler Beispiel-Streuobstwiese (jederzeit mit einem Tipp entfernbar).
 - **Offline-Kartenverwaltung:** Jede angesehene Kachel bleibt im Cache. Für Quellen mit erlaubtem Massendownload (z. B. amtliche DOPs) lassen sich gezielt Flächen oder Ausschnitte samt Detailstufe vorab herunterladen, verwalten und als Abdeckungs-Overlay auf der Karte anzeigen.
