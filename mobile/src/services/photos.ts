@@ -44,7 +44,9 @@ async function persist(uri: string): Promise<string> {
   const src = new File(clean);
   const ext = (src.extension || '.jpg').toLowerCase();
   const dest = new File(photoDir(), `${uuid()}${ext}`);
-  src.copy(dest);
+  // copy() ist asynchron: erst abwarten, sonst löscht der nächste Schritt die Quelle vor dem Kopieren
+  await src.copy(dest);
+  if (!dest.exists || !dest.size) throw new Error('Fotodatei ist leer oder fehlt');
   if (clean !== uri) {
     try {
       src.delete();
