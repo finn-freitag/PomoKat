@@ -1,3 +1,4 @@
+import Constants from 'expo-constants';
 import { Directory, File, Paths } from 'expo-file-system';
 
 import {
@@ -45,6 +46,8 @@ function mimeOf(bytes: Uint8Array) {
 // Begrenzte Parallelität, damit Kachelserver nicht überlastet werden.
 const MAX_PARALLEL = 6;
 const FETCH_TIMEOUT_MS = 10_000;
+// Kachelserver (u. a. OpenStreetMap) verlangen einen eindeutigen User-Agent der App.
+const USER_AGENT = `PomoKat/${Constants.expoConfig?.version ?? '1'} (+https://github.com/finn-freitag/PomoKat)`;
 const MAX_INSPECT_TILES = 12_000;
 
 let running = 0;
@@ -70,7 +73,7 @@ async function downloadTile(src: TileSource, z: number, x: number, y: number): P
     try {
       const dir = file.parentDirectory;
       if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
-      const res = await fetch(tileUrl(src, z, x, y), { signal: controller.signal });
+      const res = await fetch(tileUrl(src, z, x, y), { signal: controller.signal, headers: { 'User-Agent': USER_AGENT } });
       if (!res.ok) return { file: null, cached: false };
       const bytes = new Uint8Array(await res.arrayBuffer());
       if (!isImage(bytes)) return { file: null, cached: false }; // z. B. WMS-Fehlermeldung als XML – nicht cachen
