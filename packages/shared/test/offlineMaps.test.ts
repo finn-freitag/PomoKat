@@ -176,7 +176,7 @@ describe('Flächenabdeckung und überlappungssicheres Löschen', () => {
     expect(isMeadowCoveredByRegions(MEADOW_POLY, [regions[0]], 'nrw_dop', true)).toBe(false);
     expect(isMeadowCoveredByRegions(MEADOW_POLY, [regions[0]], 'nrw_dop', false)).toBe(true);
     // Andere Quelle zählt nicht als Abdeckung
-    expect(isMeadowCoveredByRegions(MEADOW_POLY, regions, 'esri')).toBe(false);
+    expect(isMeadowCoveredByRegions(MEADOW_POLY, regions, 'osm')).toBe(false);
     expect(isMeadowCoveredByRegions(MEADOW_POLY, regions, 'by_dop')).toBe(false);
   });
 

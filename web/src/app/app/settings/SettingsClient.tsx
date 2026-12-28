@@ -161,7 +161,7 @@ export function TileSourcePicker({ sources, value, customUrl }: { sources: { id:
       ) : null}
       {msg ? <span className="hint" role="status">{msg}</span> : null}
       <p className="hint" style={{ margin: 0 }}>
-        Datenschutz-Hinweis: Kartenkacheln werden direkt von deinem Browser beim gewählten Anbieter abgerufen (ohne Referrer, aber technisch bedingt mit deiner IP-Adresse). Esri World Imagery wird von Esri Inc. (USA) bereitgestellt; die amtlichen DOP-Dienste der Bundesländer laufen auf Servern deutscher Behörden.
+        Datenschutz-Hinweis: Kartenkacheln werden direkt von deinem Browser beim gewählten Anbieter abgerufen (technisch bedingt mit deiner IP-Adresse; ein Referrer wird nur an OpenStreetMap gesendet und enthält nur die Domain). OpenStreetMap wird von der OpenStreetMap Foundation (Großbritannien) betrieben; die amtlichen DOP-Dienste der Bundesländer laufen auf Servern deutscher Behörden.
       </p>
     </div>
   );

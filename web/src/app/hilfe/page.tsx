@@ -32,7 +32,7 @@ const FAQ_GROUPS: FaqGroup[] = [
       },
       {
         q: 'Welche Luftbildquellen stehen zur Verfügung?',
-        a: 'Eingebaut sind Esri World Imagery (weltweit), amtliche Orthophotos (DOP) für NRW und Bayern als Open-Data-WMS sowie OpenStreetMap. Unter „Mehr → Karte“ kannst du zusätzlich jede eigene HTTPS-XYZ-Kachel-URL (mit {z}/{x}/{y}) hinterlegen.',
+        a: 'Eingebaut sind amtliche Orthophotos (DOP) als Open-Data-WMS für Baden-Württemberg, Bayern, Brandenburg/Berlin, Hessen, Niedersachsen, Nordrhein-Westfalen, Rheinland-Pfalz, Sachsen und Thüringen sowie OpenStreetMap als weltweite Straßenkarte. Unter „Mehr → Karte“ kannst du zusätzlich jede eigene HTTPS-XYZ-Kachel-URL (mit {z}/{x}/{y}) hinterlegen.',
       },
     ],
   },

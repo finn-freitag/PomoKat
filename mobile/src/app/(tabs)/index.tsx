@@ -14,7 +14,7 @@ import { relativeFromNow } from '@/lib/date';
 import { useData } from '@/lib/store';
 import { MapView } from '@/map/MapView';
 import type { Bounds } from '@/map/tileCache';
-import { resolveTileSource } from '@/map/tileSources';
+import { DEFAULT_TILE_SOURCE, resolveTileSource } from '@/map/tileSources';
 import type { MapHandle, MapMode, MapOfflineRegion, MapViewState } from '@/map/types';
 import { removeDemoMeadow } from '@/services/demoMeadow';
 import { averagedFix, useCompassHeading, useLivePosition, type Fix } from '@/services/location';
@@ -66,7 +66,7 @@ export default function MapScreen() {
   const user = useLivePosition(focused && Platform.OS !== 'web');
   const heading = useCompassHeading(focused);
 
-  const source = useMemo(() => resolveTileSource(settings?.tileSource ?? 'esri', settings?.customTileUrl ?? ''), [settings?.tileSource, settings?.customTileUrl]);
+  const source = useMemo(() => resolveTileSource(settings?.tileSource ?? DEFAULT_TILE_SOURCE, settings?.customTileUrl ?? ''), [settings?.tileSource, settings?.customTileUrl]);
   const showOfflineOverlay = settings?.showOfflineOverlay ?? false;
 
   const sourceOfflineRegions = useMemo<MapOfflineRegion[]>(

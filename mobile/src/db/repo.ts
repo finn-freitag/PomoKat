@@ -9,6 +9,7 @@ import {
   type ExportGraft,
   type PollinationTree,
   type ReportLog,
+  DEFAULT_TILE_SOURCE,
 } from '@pomokat/shared';
 
 import { CUT_TYPES, MEADOW_COLORS, notGoneSql, statusFromRank, statusRankSql } from '@/domain/constants';
@@ -124,7 +125,7 @@ export type Settings = {
 
 const DEFAULT_SETTINGS: Settings = {
   userName: '',
-  tileSource: 'esri',
+  tileSource: DEFAULT_TILE_SOURCE,
   customTileUrl: '',
   uploadWifiOnly: true,
   showOfflineOverlay: false,

@@ -2,14 +2,14 @@
   "expo": {
     "name": "PomoKat",
     "slug": "pomokat",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "pomokat",
     "userInterfaceStyle": "light",
     "ios": {
       "icon": "./assets/images/icon.png",
-      "bundleIdentifier": "org.pomokat.app",
+      "bundleIdentifier": "com.finnfreitag.pomokat",
       "supportsTablet": true
     },
     "android": {
@@ -20,7 +20,8 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "org.pomokat.app"
+      "package": "com.finnfreitag.pomokat",
+      "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"]
     },
     "web": {
       "output": "single",
@@ -58,7 +59,7 @@
         {
           "cameraPermission": "PomoKat nutzt die Kamera für Baum-, Frucht- und Schnittfotos.",
           "photosPermission": "PomoKat greift auf deine Fotos zu, um vorhandene Bilder Bäumen zuzuordnen.",
-          "microphonePermission": false
+          "microphonePermission": "PomoKat nutzt das Mikrofon für die Diktierfunktion bei Notizen."
         }
       ],
       [

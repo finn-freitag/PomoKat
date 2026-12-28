@@ -64,7 +64,7 @@ export default function FeaturesPage() {
               <li>
                 <Icon name="check" size={20} />
                 <span>
-                  <strong>Flexible Kartenquellen:</strong> Esri World Imagery, amtliche Orthophotos (DOP) für NRW und Bayern über WMS (Open Data), OpenStreetMap oder eine eigene
+                  <strong>Flexible Kartenquellen:</strong> Amtliche Orthophotos (DOP) für 9 Bundesländer über WMS (Open Data), OpenStreetMap oder eine eigene
                   XYZ-Kachel-URL.
                 </span>
               </li>
