@@ -36,7 +36,7 @@ async function shareText(filename: string, mime: string, content: string) {
   }
   const f = new File(Paths.cache, filename);
   f.create({ overwrite: true });
-  f.write(content);
+  await f.write(content);
   await Sharing.shareAsync(f.uri, { mimeType: mime, dialogTitle: filename });
 }
 

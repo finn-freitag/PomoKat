@@ -1,6 +1,6 @@
 {
   "name": "@pomokat/shared",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "license": "MIT",
   "description": "Gemeinsamer Code von PomoKat-App und PomoKat-Cloud: Fachtypen, Konstanten, Geo, Kachelquellen, Sortenliste, Sichtbarkeit und Sync-Protokoll.",
