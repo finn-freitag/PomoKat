@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { DictationInput } from '@/components/DictationInput';
 import { BoniturPicker, LastActivity, PhotoThumb, StatusBadge, YieldChart } from '@/components/domain';
+import { ForeignContentActions } from '@/components/ReportButton';
 import { Sheet } from '@/components/Sheet';
 import { useToast } from '@/components/Toast';
 import { ActionTile, Badge, Button, Card, ChoiceGroup, confirmDestructive, Field, Icon, Input, KeyValue, NumberStepper, Row, Screen, SectionTitle, T } from '@/components/ui';
@@ -300,6 +301,10 @@ export default function TreeScreen() {
         <T muted size={13}>
           Auf einen Eintrag tippen, um ihn zu bearbeiten oder zu löschen.
         </T>
+      ) : null}
+
+      {tree.owner_id && settings?.accountId && tree.owner_id !== settings.accountId ? (
+        <ForeignContentActions item={{ target: { type: 'tree', id }, label: 'Dieser Baum', path: `/app/trees/${id}` }} person={{ id: tree.owner_id, name: tree.owner_name ?? 'Diese Person' }} />
       ) : null}
 
       <YieldSheet visible={yieldOpen} onClose={() => setYieldOpen(false)} onSave={saveYield} />

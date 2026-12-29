@@ -106,7 +106,7 @@ export async function logout(keepLocal: boolean) {
   notifyChange();
 }
 
-async function cloud() {
+export async function cloud() {
   const s = await getSettings();
   if (!s.cloudUrl || !s.accountId) throw new Error('Nicht angemeldet');
   return s.cloudUrl;
@@ -138,7 +138,7 @@ export async function saveProfile(p: ProfileSettings): Promise<ProfileSettings> 
   return api<ProfileSettings>(await cloud(), '/api/v1/profile', { method: 'PUT', body: JSON.stringify(p) });
 }
 
-export type ShareInfo = { id: string; scope: 'meadow' | 'tree'; scope_id: string; scope_name: string | null; role: 'read' | 'edit'; owner_username: string; owner_name: string; target_username: string; target_name: string };
+export type ShareInfo = { id: string; scope: 'meadow' | 'tree'; scope_id: string; scope_name: string | null; role: 'read' | 'edit'; owner_id: string; owner_username: string; owner_name: string; target_user_id: string; target_username: string; target_name: string };
 export type SharesData = { given: ShareInfo[]; received: ShareInfo[]; targets: { scope: 'meadow' | 'tree'; id: string; name: string }[] };
 
 export async function getShares(): Promise<SharesData> {

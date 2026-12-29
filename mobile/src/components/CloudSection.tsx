@@ -8,6 +8,7 @@ import { formatDate } from '@/lib/date';
 import { useData } from '@/lib/store';
 import { DEFAULT_CLOUD_URL, finishFirstLogin, login, logout, profileUrl, signupUrl } from '@/services/account';
 import { assertSecureUrl, normalizeUrl } from '@/services/cloudAuth';
+import { useCloudFeatures } from '@/services/reports';
 import { syncNow, useSyncState } from '@/services/sync';
 import { colors, font, space } from '@/theme';
 import { Button, Card, Field, Input, KeyValue, T } from './ui';
@@ -114,6 +115,7 @@ function CloudLogin({ s }: { s: Settings }) {
 
 function CloudStatus({ s }: { s: Settings }) {
   const sync = useSyncState();
+  const features = useCloudFeatures();
   const last = sync.lastSyncAt || s.lastSyncAt;
   const err = sync.lastError || s.lastSyncError;
 
@@ -137,6 +139,7 @@ function CloudStatus({ s }: { s: Settings }) {
       <View style={{ gap: space.sm }}>
         <Button title="Profil-Kacheln" icon="view-dashboard-outline" variant="secondary" onPress={() => router.push('/cloud/profile')} />
         <Button title="Freigaben" icon="account-multiple-outline" variant="secondary" onPress={() => router.push('/cloud/shares')} />
+        {features?.blocking ? <Button title="Blockierte Personen" icon="account-cancel-outline" variant="secondary" onPress={() => router.push('/cloud/blocks')} /> : null}
         <Button title="Sichtbarkeit (Konto-Standard)" icon="eye-outline" variant="secondary" onPress={() => router.push('/cloud/visibility')} />
         <Button title="Arbeitsstunden" icon="clock-outline" variant="secondary" onPress={() => router.push('/cloud/work')} />
         <Button title="QR-Plaketten (PDF)" icon="qrcode" variant="secondary" onPress={() => router.push('/cloud/plaques')} />

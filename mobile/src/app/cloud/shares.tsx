@@ -2,6 +2,7 @@ import { Stack } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, View } from 'react-native';
 
+import { BlockButton, ReportButton } from '@/components/ReportButton';
 import { Button, Card, ChoiceGroup, Field, Input, Row, Screen, SectionTitle, T } from '@/components/ui';
 import { ROLE_LABELS, SHARE_ROLES } from '@/domain/constants';
 import { createShare, getShares, removeShare, updateShareRole, type SharesData } from '@/services/account';
@@ -89,7 +90,15 @@ export default function SharesScreen() {
               </T>
             </View>
           </Row>
-          <Button title="Verlassen" variant="ghost" compact onPress={() => removeShare(s.id).then(load)} />
+          <Row wrap gap={space.sm}>
+            <Button title="Verlassen" variant="ghost" compact onPress={() => removeShare(s.id).then(load)} />
+            <ReportButton
+              item={s.scope_name ? { target: { type: s.scope, id: s.scope_id }, label: s.scope === 'meadow' ? `Fläche ${s.scope_name}` : s.scope_name, path: `/app/${s.scope === 'meadow' ? 'meadows' : 'trees'}/${s.scope_id}` } : undefined}
+              person={{ id: s.owner_id, name: s.owner_name }}
+              onBlocked={load}
+            />
+            <BlockButton person={{ id: s.owner_id, name: s.owner_name }} onBlocked={load} />
+          </Row>
         </Card>
       ))}
       <View style={{ height: space.xl }} />

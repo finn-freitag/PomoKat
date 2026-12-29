@@ -63,6 +63,8 @@ export type Photo = SharedPhoto & {
   upload_status: 'pending' | 'uploaded' | 'local_only';
   remote_file: number; // 1 = Datei liegt in der Cloud
   user_name: string | null;
+  /** Wer das Foto hochgeladen hat (null = auf diesem Gerät aufgenommen und noch nicht synchronisiert) */
+  created_by: string | null;
 };
 
 export type GraftWithVariety = Graft & {

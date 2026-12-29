@@ -5,9 +5,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PhotoImage } from '@/components/PhotoImage';
 import { PhotoThumb } from '@/components/domain';
+import { ReportButton } from '@/components/ReportButton';
 import { useToast } from '@/components/Toast';
 import { Button, ChoiceGroup, EmptyState, Icon, Input, Row, Screen, T } from '@/components/ui';
-import { deletePhoto, getTree, listPhotos, updatePhoto } from '@/db/repo';
+import { deletePhoto, getSettings, getTree, listPhotos, updatePhoto } from '@/db/repo';
 import { PHOTO_GROUPS, PHOTO_KINDS, photoKindLabel } from '@/domain/constants';
 import { canEdit, type Photo, type PhotoKind } from '@/domain/types';
 import { formatDate, MONTHS } from '@/lib/date';
@@ -161,6 +162,7 @@ export default function PhotosScreen() {
 
 function PhotoViewer({ photo, editable, onClose, onDelete }: { photo: Photo | null; editable: boolean; onClose: () => void; onDelete: (p: Photo) => void }) {
   const insets = useSafeAreaInsets();
+  const { data: settings } = useData(getSettings);
   const [caption, setCaption] = useState(photo?.caption ?? '');
   const [kind, setKind] = useState<PhotoKind>(photo?.kind ?? 'allgemein');
   if (!photo) return null;
@@ -168,6 +170,8 @@ function PhotoViewer({ photo, editable, onClose, onDelete }: { photo: Photo | nu
     await updatePhoto(photo.id, { caption: caption.trim() || null, kind });
     onClose();
   };
+  // Fremd ist, was jemand anderes hochgeladen hat – auch am eigenen Baum
+  const uploader = settings?.accountId && photo.created_by && photo.created_by !== settings.accountId ? { id: photo.created_by, name: photo.user_name ?? 'Diese Person' } : null;
   return (
     <Modal visible animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <View style={[styles.viewer, { paddingTop: insets.top }]}>
@@ -178,6 +182,12 @@ function PhotoViewer({ photo, editable, onClose, onDelete }: { photo: Photo | nu
           </Pressable>
         </Row>
         <PhotoImage photo={photo} style={{ flex: 1 }} contentFit="contain" />
+        {uploader ? (
+          <Row style={{ justifyContent: 'space-between', paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: editable || photo.caption ? 0 : insets.bottom + space.sm }}>
+            <Text style={{ color: '#fff', fontSize: font.small, flex: 1 }}>Foto von {uploader.name}</Text>
+            <ReportButton item={{ target: { type: 'photo', id: photo.id }, label: 'Dieses Foto', path: `/app/trees/${photo.tree_id}/photos` }} person={uploader} onBlocked={onClose} variant="secondary" />
+          </Row>
+        ) : null}
         {editable ? (
         <ScrollView style={{ maxHeight: 300 }} contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: insets.bottom + space.lg }}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>

@@ -16,6 +16,7 @@ import { buildCustomWmsUrl, parseCustomWmsUrl, resolveTileSource, splitCustomWms
 import { filterTrees, formatBytes, isRegionComplete, isValidTileTemplate, isValidXyzTemplate, speciesCounts } from '@pomokat/shared';
 import { createDemoMeadow, removeDemoMeadow } from '@/services/demoMeadow';
 import { exportBackup, exportCSV, exportGeoJSON, exportGPX, exportGraftCSV, exportKML, exportZipBackup } from '@/services/export';
+import { useCloudFeatures } from '@/services/reports';
 import { useQueueState, type QueueState } from '@/services/uploadQueue';
 import { colors, font, radius, space } from '@/theme';
 
@@ -34,6 +35,7 @@ export default function SettingsScreen() {
 }
 
 function SettingsForm({ s }: { s: Settings }) {
+  const features = useCloudFeatures();
   const focused = useIsFocused();
   const toast = useToast();
   const { data: stats } = useData(getStats);
@@ -369,6 +371,7 @@ function SettingsForm({ s }: { s: Settings }) {
             <Button title="Impressum" icon="information-outline" variant="secondary" onPress={() => Linking.openURL(`${s.cloudUrl}/impressum`)} style={{ flex: 1 }} />
           </Row>
         ) : null}
+        {features?.terms ? <Button title="Nutzungsbedingungen" icon="file-document-outline" variant="secondary" onPress={() => Linking.openURL(`${features.baseUrl}/nutzungsbedingungen`)} /> : null}
       </Card>
 
       <T muted size={font.small} style={{ textAlign: 'center', marginTop: space.lg }}>
