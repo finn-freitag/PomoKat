@@ -20,9 +20,11 @@ Technik: Next.js 16 (App Router, TypeScript strict), PostgreSQL mit Drizzle ORM,
 - **Profilseite `/<username>`** aus Kacheln (Über mich, Kennzahlen, Karte, Ernte, Bäume, Sorten, Flächen, Selbstpflücken), jeweils ein/aus, sortierbar, öffentlich/privat. Komplett privates Profil möglich (404 für Fremde).
 - **Sichtbarkeit:** Standard privat. Vererbung Konto → Fläche → Baum mit Hauptschalter, Position exakt/ungefähr/gar nicht, Fotos, Ertragsdaten, Selbstpflücken. Pflegenotizen, Eigentümer-/Adressangaben und Anmeldedaten sind nie öffentlich.
 - **Freigaben:** Flächen (inkl. aller Bäume darauf) und einzelne Bäume per Benutzername zum Lesen oder Bearbeiten.
+- **Melden:** Bäume, Flächen, Fotos, Personen und öffentliche Seiten lassen sich in App und Web melden. Die Meldung geht per E-Mail an `REPORT_EMAIL` und wird nicht gespeichert. Gemeldet werden kann nur, was die Person sehen darf; Besitzer und Link ermittelt der Server. Ohne Anmeldung ist eine E-Mail-Adresse Pflicht (in der Mail als „nicht bestätigt“ gekennzeichnet). Limits: 10 Meldungen je Konto und Stunde, ohne Anmeldung 3 je IP und Stunde und 20 je Instanz in 6 Stunden.
+- **Blockieren:** entfernt alle Freigaben einer Person an dich und verhindert neue. Eigene Freigaben an sie bleiben. Aufheben unter *Konto → Blockierte Personen* (App: *Mehr → PomoKat-Cloud*).
 - **Administration:** Konten sperren, Admin-Rolle vergeben, Anrede und Grußformel der E-Mail-Vorlage (Markdown & Platzhalter) konfigurieren, E-Mails (Markdown, mit Vorschau, Testmail und Filter auf bestätigte Adressen) an alle oder ausgewählte Konten senden.
 - **E-Mails** als gestaltetes HTML mit Textfassung (Bestätigung, Passwort-Reset, Hinweis bei Passwortänderung, Admin-Nachrichten); das Logo ist eingebettet, es wird nichts nachgeladen.
-- **Datenschutz & Rechtliches (DSGVO / DSA):** Kein Tracking, keine externen Schriftarten/CDNs, nur ein technisch notwendiges Session-Cookie (`__Host-pk_session`). Auf öffentlichen Seiten lädt die Karte (OpenStreetMap) erst nach Klick (2-Klick-Lösung); Kachelabrufe senden keinen Referrer (Ausnahme OpenStreetMap: nur die Domain, weil deren Nutzungsregeln das verlangen). Neue Profile, Flächen und Bäume sind standardmäßig privat (`hidden`). Sitzungen speichern IP-Adressen nur gekürzt (IPv4 `/24`, IPv6 `/48`); abgelaufene Sitzungen, E-Mail-Tokens und Dateien gelöschter Fotos werden automatisch bereinigt. Beim Foto- und Profilbild-Upload entfernt der Server alle EXIF-, XMP- und IPTC-Metadaten. Selbstbedienungs-Datenauskunft (`/api/v1/export/backup?account=1`) und vollständige Kontolöschung (inkl. Anonymisierung von Namensnennungen in geteilten Einträgen). Optional lassen sich Nutzungsbedingungen (`TERMS_MARKDOWN` / `TERMS_MARKDOWN_FILE`) und ein „Inhalt melden“-Button (`REPORT_EMAIL`) auf öffentlichen Seiten aktivieren – unkonfiguriert bleiben beide ausgeblendet. Fertige Vorlagen liegen in [`docs/datenschutz-vorlage.md`](docs/datenschutz-vorlage.md) und [`docs/nutzungsbedingungen-vorlage.md`](docs/nutzungsbedingungen-vorlage.md).
+- **Datenschutz & Rechtliches (DSGVO / DSA):** Kein Tracking, keine externen Schriftarten/CDNs, nur ein technisch notwendiges Session-Cookie (`__Host-pk_session`). Auf öffentlichen Seiten lädt die Karte (OpenStreetMap) erst nach Klick (2-Klick-Lösung); Kachelabrufe senden keinen Referrer (Ausnahme OpenStreetMap: nur die Domain, weil deren Nutzungsregeln das verlangen). Neue Profile, Flächen und Bäume sind standardmäßig privat (`hidden`). Sitzungen speichern IP-Adressen nur gekürzt (IPv4 `/24`, IPv6 `/48`); abgelaufene Sitzungen, E-Mail-Tokens und Dateien gelöschter Fotos werden automatisch bereinigt. Beim Foto- und Profilbild-Upload entfernt der Server alle EXIF-, XMP- und IPTC-Metadaten. Selbstbedienungs-Datenauskunft (`/api/v1/export/backup?account=1`) und vollständige Kontolöschung (inkl. Anonymisierung von Namensnennungen in geteilten Einträgen). Optional lassen sich Nutzungsbedingungen (`TERMS_MARKDOWN` / `TERMS_MARKDOWN_FILE`) und Melden (`REPORT_EMAIL`, siehe unten) aktivieren – unkonfiguriert bleiben beide in Web und App ausgeblendet. Fertige Vorlagen liegen in [`docs/datenschutz-vorlage.md`](docs/datenschutz-vorlage.md) und [`docs/nutzungsbedingungen-vorlage.md`](docs/nutzungsbedingungen-vorlage.md).
 
 ## Selbst hosten
 
@@ -57,7 +59,13 @@ pomokat.example.org {
 }
 ```
 
-Alle Einstellungen stehen kommentiert in [`.env.example`](.env.example): Basis-URL, Secret, Datenbank, SMTP (optional), `ALLOW_SIGNUP`, `SELF_PICK_MAP`, `ADMIN_EMAIL`, `TRUST_PROXY_HOPS`, Foto-Speicher (Volume oder S3-kompatibel), Impressum und Datenschutzerklärung (Markdown direkt oder als Datei über `*_FILE`).
+**Wenn sich andere Personen registrieren können** (`ALLOW_SIGNUP=true`), setze unbedingt auch:
+
+- `TERMS_MARKDOWN_FILE` (oder `TERMS_MARKDOWN`): eigene Nutzungsbedingungen, denen neue Konten zustimmen müssen. Vorlage: [`docs/nutzungsbedingungen-vorlage.md`](docs/nutzungsbedingungen-vorlage.md). Web und App verlinken sie als `BASE_URL/nutzungsbedingungen`.
+- `REPORT_EMAIL`: Adresse der Person, die Meldungen prüft. Du bist auf deiner Instanz für die Moderation zuständig.
+- `SMTP_*`: damit der Server Meldungen selbst verschicken kann. Ohne SMTP öffnet „Melden“ nur das Mailprogramm der meldenden Person, und `REPORT_EMAIL` ist öffentlich sichtbar.
+
+Alle Einstellungen stehen kommentiert in [`.env.example`](.env.example): Basis-URL, Secret, Datenbank, SMTP (optional), `ALLOW_SIGNUP`, `SELF_PICK_MAP`, `ADMIN_EMAIL`, `TRUST_PROXY_HOPS`, Foto-Speicher (Volume oder S3-kompatibel), `REPORT_EMAIL`, Impressum, Datenschutzerklärung und Nutzungsbedingungen (Markdown direkt oder als Datei über `*_FILE`).
 
 ### Betrieb
 
@@ -140,7 +148,7 @@ Die App bleibt offline-first; ohne Anmeldung funktioniert alles lokal.
 
 | Methode | Pfad | Zweck |
 | --- | --- | --- |
-| GET | `/api/v1/instance` | Instanz-Infos (prüft die Server-URL) |
+| GET | `/api/v1/instance` | Instanz-Infos (prüft die Server-URL) und Fähigkeiten (`report_mode`, `terms`, `blocking`; fehlen bei älteren Servern) |
 | POST | `/api/v1/auth/login`, `/refresh`, `/logout` | Anmeldung mit Access- und Refresh-Token |
 | GET/PATCH | `/api/v1/me` | Konto und Konto-Sichtbarkeit |
 | POST | `/api/v1/sync/push` | Änderungen hochladen |
@@ -148,6 +156,9 @@ Die App bleibt offline-first; ohne Anmeldung funktioniert alles lokal.
 | GET/PUT | `/api/v1/photos/<id>/file` | Fotodatei laden oder hochladen |
 | GET/PUT | `/api/v1/profile` | Profil-Kacheln |
 | GET/POST/PATCH/DELETE | `/api/v1/shares` | Freigaben |
+| POST | `/api/v1/reports` | Inhalt oder Person melden (`{type, id, reason?, description?}`) |
+| GET/POST | `/api/v1/blocks` | Blockierte Personen auflisten, Person blockieren |
+| DELETE | `/api/v1/blocks/<user_id>` | Blockierung aufheben |
 | GET | `/api/v1/work` | Arbeitsstunden |
 | GET | `/api/v1/plaques` | QR-Plaketten als PDF/SVG |
 | GET | `/api/v1/export/geojson`, `/csv`, `/grafts` (je Sorte am Baum), `/kml`, `/gpx`, `/backup` | Export (eigene und freigegebene Bäume) |
