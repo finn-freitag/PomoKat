@@ -37,6 +37,7 @@ COPY --from=build --chown=pomokat:pomokat /repo/web/drizzle ./web/drizzle
 COPY --from=build --chown=pomokat:pomokat /repo/web/scripts/admin.mjs ./web/scripts/admin.mjs
 COPY --from=build --chown=pomokat:pomokat /repo/node_modules/postgres ./node_modules/postgres
 COPY --from=build --chown=pomokat:pomokat /repo/node_modules/@node-rs ./node_modules/@node-rs
+COPY --from=build --chown=pomokat:pomokat /repo/node_modules/aws4fetch ./node_modules/aws4fetch
 # Bildverarbeitung (Entfernen von EXIF/GPS beim Upload) mit nativen libvips-Binärdateien
 COPY --from=build --chown=pomokat:pomokat /repo/node_modules/sharp ./node_modules/sharp
 COPY --from=build --chown=pomokat:pomokat /repo/node_modules/@img ./node_modules/@img
@@ -47,5 +48,7 @@ EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:3000/api/v1/instance').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 WORKDIR /app/web
+# Bricht den Build ab, wenn dem Admin-Werkzeug eine Abhängigkeit fehlt (zeigt nur die Hilfe, ohne Datenbank)
+RUN DATABASE_URL=postgres://pomokat@127.0.0.1/pomokat node scripts/admin.mjs
 # Migrationen laufen beim Start automatisch (instrumentation.ts)
 CMD ["node", "server.js"]

@@ -1,4 +1,4 @@
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -138,6 +138,7 @@ export default function PhotosScreen() {
       <PhotoViewer
         key={viewer?.id ?? 'none'}
         photo={viewer}
+        treeOwnerId={tree?.owner_id ?? null}
         editable={editable}
         onClose={() => setViewer(null)}
         onDelete={(p) =>
@@ -160,7 +161,7 @@ export default function PhotosScreen() {
   );
 }
 
-function PhotoViewer({ photo, editable, onClose, onDelete }: { photo: Photo | null; editable: boolean; onClose: () => void; onDelete: (p: Photo) => void }) {
+function PhotoViewer({ photo, treeOwnerId, editable, onClose, onDelete }: { photo: Photo | null; treeOwnerId: string | null; editable: boolean; onClose: () => void; onDelete: (p: Photo) => void }) {
   const insets = useSafeAreaInsets();
   const { data: settings } = useData(getSettings);
   const [caption, setCaption] = useState(photo?.caption ?? '');
@@ -172,6 +173,11 @@ function PhotoViewer({ photo, editable, onClose, onDelete }: { photo: Photo | nu
   };
   // Fremd ist, was jemand anderes hochgeladen hat – auch am eigenen Baum
   const uploader = settings?.accountId && photo.created_by && photo.created_by !== settings.accountId ? { id: photo.created_by, name: photo.user_name ?? 'Diese Person' } : null;
+  const onBlocked = () => {
+    onClose();
+    // Gehört der Baum der blockierten Person, entfernt ihn der Sync vom Gerät
+    if (uploader && uploader.id === treeOwnerId) router.dismissTo('/trees');
+  };
   return (
     <Modal visible animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <View style={[styles.viewer, { paddingTop: insets.top }]}>
@@ -185,7 +191,7 @@ function PhotoViewer({ photo, editable, onClose, onDelete }: { photo: Photo | nu
         {uploader ? (
           <Row style={{ justifyContent: 'space-between', paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: editable || photo.caption ? 0 : insets.bottom + space.sm }}>
             <Text style={{ color: '#fff', fontSize: font.small, flex: 1 }}>Foto von {uploader.name}</Text>
-            <ReportButton item={{ target: { type: 'photo', id: photo.id }, label: 'Dieses Foto', path: `/app/trees/${photo.tree_id}/photos` }} person={uploader} onBlocked={onClose} variant="secondary" />
+            <ReportButton item={{ target: { type: 'photo', id: photo.id }, label: 'Dieses Foto', path: `/app/trees/${photo.tree_id}/photos` }} person={uploader} onBlocked={onBlocked} variant="secondary" />
           </Row>
         ) : null}
         {editable ? (
