@@ -91,7 +91,7 @@ export const env = {
   get terms() {
     return textOrFile('TERMS_MARKDOWN');
   },
-  /** Optionale E-Mail-Adresse für „Inhalt melden“ auf öffentlichen Seiten (leer = ausgeblendet). */
+  /** Moderationsadresse: Empfängerin aller Meldungen aus App und Web (leer = Melden ausgeblendet). */
   get reportEmail() {
     const v = (process.env.REPORT_EMAIL ?? '').trim();
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? v : '';

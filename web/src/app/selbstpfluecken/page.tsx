@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
-import { MONTHS_SHORT } from '@pomokat/shared';
+import { MONTHS_SHORT, REPORT_PAGE_SELF_PICK } from '@pomokat/shared';
 import { worstStatus } from '@/components/domain';
 import { Icon } from '@/components/Icon';
 import type { MapMarker } from '@/components/map/LeafletMap';
@@ -133,7 +133,7 @@ export default async function SelfPickPage() {
         <p className="small muted" style={{ margin: 0, flex: '1 1 280px' }}>
           Gezeigt werden nur Bäume, die ihre Eigentümer öffentlich zum Selbstpflücken freigegeben haben.
         </p>
-        <ReportContentLink path="/selbstpfluecken" label="Selbstpflück-Karte" />
+        <ReportContentLink text="Inhalt melden" path="/selbstpfluecken" mailLabel="Selbstpflück-Karte" options={[{ type: 'page', id: REPORT_PAGE_SELF_PICK, label: 'Selbstpflück-Karte' }]} />
       </div>
     </div>
   );

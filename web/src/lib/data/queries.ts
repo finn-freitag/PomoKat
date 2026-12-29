@@ -349,11 +349,12 @@ export type PhotoItem = {
   caption: string | null;
   has_file: boolean;
   user_name: string | null;
+  created_by: string | null;
 };
 
 export async function listPhotos(treeId: string, graftId?: string): Promise<PhotoItem[]> {
   return db.execute<PhotoItem>(sql`
-    SELECT id, tree_id, graft_id, log_id, kind, taken_at, caption, (file_key IS NOT NULL) AS has_file, user_name
+    SELECT id, tree_id, graft_id, log_id, kind, taken_at, caption, (file_key IS NOT NULL) AS has_file, user_name, created_by
     FROM photos WHERE tree_id = ${treeId} AND deleted_at IS NULL ${graftId ? sql`AND graft_id = ${graftId}` : sql``}
     ORDER BY taken_at DESC`) as unknown as Promise<PhotoItem[]>;
 }

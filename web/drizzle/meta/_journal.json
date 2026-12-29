@@ -57,6 +57,13 @@
       "when": 1798485022169,
       "tag": "0007_osm_default",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798574167858,
+      "tag": "0008_user_blocks",
+      "breakpoints": true
     }
   ]
 }

@@ -237,7 +237,18 @@ export default async function MeadowInfoPage({ params }: Params) {
         <p className="small muted" style={{ margin: 0, flex: '1 1 280px' }}>
           Diese Seite gehört zu einer QR-Plakette. Mehr über PomoKat, die freie Software für Streuobstwiesen: <Link href="/">{env.baseUrl.replace(/^https?:\/\//, '')}</Link>
         </p>
-        <ReportContentLink path={`/w/${shortId}`} label={m ? `Wiese ${m.name} (${shortId})` : `Wiese ${shortId}`} />
+        {/* Ohne freigegebene Angaben gibt es hier nichts zu melden, eigene Flächen ebenfalls nicht */}
+        {m && viewer?.id !== d.owner.id ? (
+          <ReportContentLink
+            text="Inhalt melden"
+            path={`/w/${shortId}`}
+            mailLabel={`Wiese ${m.name} (${shortId})`}
+            options={[
+              { type: 'meadow', id: d.meadowId, label: 'Diese Wiesenseite' },
+              ...(d.owner.profileVisible ? [{ type: 'user' as const, id: d.owner.id, label: `${d.owner.display_name} (@${d.owner.username})` }] : []),
+            ]}
+          />
+        ) : null}
       </div>
     </div>
   );

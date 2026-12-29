@@ -1,17 +1,14 @@
-import { Icon } from '@/components/Icon';
-import { env } from '@/lib/env';
-import { reportMailtoHref } from '@/lib/report';
+import { getUser } from '@/lib/auth/current';
+import { reportChannel } from '@/lib/reports';
+import { ReportButton, type ReportOption } from './ReportButton';
 
 /**
- * Dezenter „Inhalt melden“-Button für öffentliche Seiten (Art. 16 DSA).
- * Wird nur angezeigt, wenn REPORT_EMAIL in der .env konfiguriert ist.
+ * Dezenter „Melden“-Knopf (Art. 16 DSA) für öffentliche Seiten und fremde Inhalte im
+ * angemeldeten Bereich. Erscheint nur, wenn REPORT_EMAIL in der .env gesetzt ist;
+ * mit SMTP als Formular, sonst als mailto-Link.
  */
-export function ReportContentLink({ path, label }: { path: string; label?: string }) {
-  const href = reportMailtoHref(env.reportEmail, { instanceName: env.instanceName, baseUrl: env.baseUrl, path, label });
-  if (!href) return null;
-  return (
-    <a className="btn ghost compact" href={href} style={{ color: 'var(--muted)', fontWeight: 600 }}>
-      <Icon name="flag-outline" size={18} /> Inhalt melden
-    </a>
-  );
+export async function ReportContentLink({ options, path, mailLabel, text }: { options: ReportOption[]; path: string; mailLabel: string; text?: string }) {
+  const channel = reportChannel(!!(await getUser()));
+  if (!channel || !options.length) return null;
+  return <ReportButton channel={channel} options={options} path={path} mailLabel={mailLabel} text={text} />;
 }

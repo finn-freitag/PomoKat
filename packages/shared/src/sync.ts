@@ -1,4 +1,5 @@
 import { PHOTO_KINDS_V3 } from './constants';
+import type { ReportMode } from './report';
 import type { AccessRole } from './types';
 import { BUILTIN_VARIETY_PREFIX, VARIETY_SEED } from './varieties';
 
@@ -324,6 +325,14 @@ export type InstanceInfo = {
   protocol: number;
   /** Datenstand des Servers (fehlt bei älteren Servern = 1). */
   data_version?: number;
+  /** So nimmt die Instanz Meldungen an (fehlt bei älteren Servern: Melden wird nicht unterstützt). */
+  report_mode?: ReportMode;
+  /** Meldeadresse, nur bei report_mode „mail“ (die App öffnet dann das Mailprogramm). */
+  report_email?: string;
+  /** true = Nutzungsbedingungen unter /nutzungsbedingungen hinterlegt (fehlt bei älteren Servern). */
+  terms?: boolean;
+  /** true = Personen lassen sich blockieren, /api/v1/blocks (fehlt bei älteren Servern). */
+  blocking?: boolean;
 };
 
 /**

@@ -106,9 +106,14 @@ export default async function ProfilePage({ params }: Params) {
       ) : (
         <div className="card muted">Dieses Profil hat noch keine öffentlichen Inhalte.</div>
       )}
-      {owner.profile.mode === 'public' ? (
+      {!isOwner ? (
         <div className="row" style={{ justifyContent: 'flex-end' }}>
-          <ReportContentLink path={`/${owner.username}`} label={`Profil @${owner.username}`} />
+          <ReportContentLink
+            text="Profil melden"
+            path={`/${owner.username}`}
+            mailLabel={`Profil @${owner.username}`}
+            options={[{ type: 'user', id: owner.id, label: `${owner.display_name} (@${owner.username})` }]}
+          />
         </div>
       ) : null}
     </div>

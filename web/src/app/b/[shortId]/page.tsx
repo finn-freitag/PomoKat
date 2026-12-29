@@ -271,7 +271,18 @@ export default async function TreeInfoPage({ params }: Params) {
           Baum-ID <span className="mono">{d.shortId}</span> · Diese Seite gehört zu einer QR-Baumplakette. Mehr über PomoKat, die freie Software für Streuobstwiesen:{' '}
           <Link href="/">{env.baseUrl.replace(/^https?:\/\//, '')}</Link>
         </p>
-        <ReportContentLink path={`/b/${d.shortId}`} label={`Baum ${d.shortId}`} />
+        {/* Ohne freigegebene Angaben gibt es hier nichts zu melden, eigene Bäume ebenfalls nicht */}
+        {t && viewer?.id !== d.owner.id ? (
+          <ReportContentLink
+            text="Inhalt melden"
+            path={`/b/${d.shortId}`}
+            mailLabel={`Baum ${d.shortId}`}
+            options={[
+              { type: 'tree', id: d.treeId, label: 'Diese Baumseite' },
+              ...(d.owner.profileVisible ? [{ type: 'user' as const, id: d.owner.id, label: `${d.owner.display_name} (@${d.owner.username})` }] : []),
+            ]}
+          />
+        ) : null}
       </div>
     </div>
   );
