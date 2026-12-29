@@ -14,6 +14,8 @@ export type EmailBlock =
   | { type: 'button'; label: string; url: string }
   | { type: 'list'; items: string[] }
   | { type: 'note'; text: string }
+  /** Fremder Text (z. B. aus einer Meldung): Zeilenumbrüche bleiben, jede Zeile ist als Zitat erkennbar */
+  | { type: 'quote'; text: string }
   /** Bereits gerendertes, vertrauenswürdiges HTML (z. B. aus Markdown) mit Textfassung */
   | { type: 'html'; html: string; text: string };
 
@@ -60,6 +62,8 @@ function blockHtml(b: EmailBlock): string {
       return `<ul style="margin:0 0 16px;padding-left:22px;font-size:16px;line-height:1.6;color:${C.text};">${b.items.map((i) => `<li style="margin:0 0 6px;">${escapeHtml(i)}</li>`).join('')}</ul>`;
     case 'note':
       return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px;"><tr><td style="background:${C.bg};border-left:4px solid ${C.primary};border-radius:6px;padding:12px 16px;font-size:14px;line-height:1.55;color:${C.muted};">${escapeHtml(b.text)}</td></tr></table>`;
+    case 'quote':
+      return `<blockquote style="margin:0 0 16px;padding:10px 16px;border-left:4px solid ${C.border};background:${C.bg};font-size:16px;line-height:1.6;color:${C.text};word-break:break-word;">${escapeHtml(b.text).replace(/\n/g, '<br>')}</blockquote>`;
     case 'button': {
       const url = escapeHtml(b.url);
       // „Bulletproof“-Button: funktioniert auch in Outlook ohne CSS-Unterstützung
@@ -81,6 +85,11 @@ function blockText(b: EmailBlock): string {
       return b.items.map((i) => `  • ${i}`).join('\n');
     case 'note':
       return `Hinweis: ${b.text}`;
+    case 'quote':
+      return b.text
+        .split('\n')
+        .map((l) => (l ? `> ${l}` : '>'))
+        .join('\n');
     case 'button':
       return `${b.label}:\n${b.url}`;
     case 'html':

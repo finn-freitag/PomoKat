@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+import { reportMailtoHref } from '@pomokat/shared';
 import { clientIpFrom, maskIp } from '@/lib/auth/request';
 import { rateCheck, rateLimit, resetRateLimits } from '@/lib/auth/rateLimit';
-import { reportMailtoHref } from '@/lib/report';
 
 describe('Datenschutz: IP-Kürzung (maskIp)', () => {
   it('kürzt IPv4 auf /24', () => {
@@ -67,5 +67,13 @@ describe('Inhalt melden (Art. 16 DSA)', () => {
     const decoded = decodeURIComponent(href!);
     expect(decoded).toContain('[PomoKat] Inhalt melden: Baum abcde');
     expect(decoded).toContain('Gemeldete Seite: https://pk.example/b/abcde');
+    expect(decoded).toContain('Grund der Meldung');
+  });
+
+  it('übernimmt Grund und Beschreibung aus der App', () => {
+    const href = reportMailtoHref('meldungen@pk.example', { instanceName: 'PomoKat', baseUrl: 'https://pk.example', path: '/w/abcdef', reason: 'spam', description: 'Werbung & mehr\nzweite Zeile' });
+    const body = new URL(href!).searchParams.get('body')!;
+    expect(body).toContain('Grund: Spam');
+    expect(body).toContain('Werbung & mehr\nzweite Zeile');
   });
 });

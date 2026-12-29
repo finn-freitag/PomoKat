@@ -8,11 +8,12 @@ import { getUserById } from '@/lib/accounts';
 import { requireAuth } from '@/lib/auth/current';
 import { PASSWORD_MIN } from '@/lib/auth/password';
 import { listSessions } from '@/lib/auth/sessions';
+import { listBlocks } from '@/lib/data/blocks';
 import { getUserSettings } from '@/lib/data/queries';
 import { env } from '@/lib/env';
 import { fmtDateTime } from '@/lib/i18n';
 import { mailEnabled } from '@/lib/mail';
-import { deleteAccountAction, resendVerifyAction, revokeOthersAction, revokeSessionAction, saveEmailAction, saveNameAction, savePasswordAction, saveUsernameAction } from './actions';
+import { deleteAccountAction, resendVerifyAction, revokeOthersAction, revokeSessionAction, saveEmailAction, saveNameAction, savePasswordAction, saveUsernameAction, unblockAction } from './actions';
 import { AccountVisibility, TileSourcePicker } from './SettingsClient';
 
 export const metadata = { title: 'Konto' };
@@ -20,7 +21,7 @@ export const metadata = { title: 'Konto' };
 export default async function SettingsPage() {
   const auth = await requireAuth();
   const u = auth.user;
-  const [settings, sessions, full] = await Promise.all([getUserSettings(u.id), listSessions(u.id), getUserById(u.id)]);
+  const [settings, sessions, full, blocks] = await Promise.all([getUserSettings(u.id), listSessions(u.id), getUserById(u.id), listBlocks(u.id)]);
   const pendingEmail = full?.pending_email ?? null;
   return (
     <div className="container page stack-lg" style={{ maxWidth: 860 }}>
@@ -87,6 +88,37 @@ export default async function SettingsPage() {
           Gilt für alle Flächen und Bäume, solange dort nichts anderes eingestellt ist. Standard ist privat. Die Profilseite und ihre Kacheln stellst du unter <Link href="/app/profile">Profil</Link> ein.
         </p>
         <AccountVisibility value={settings.default_visibility} base={resolveVisibility()} />
+      </section>
+
+      <section className="card stack">
+        <h2 style={{ margin: 0 }}>Blockierte Personen</h2>
+        <p className="muted" style={{ margin: 0 }}>
+          Diese Personen können dir nichts mehr freigeben. Blockieren kannst du unter <Link href="/app/shares">Freigaben</Link> oder nach einer Meldung.
+        </p>
+        {blocks.length ? (
+          <ul className="list">
+            {blocks.map((b) => (
+              <li key={b.user_id} className="list-item">
+                <Icon name="account-cancel-outline" />
+                <span style={{ flex: 1 }}>
+                  <span className="bold" style={{ display: 'block' }}>
+                    {b.display_name}
+                  </span>
+                  <span className="muted small">
+                    @{b.username} · seit {fmtDateTime(b.created_at)}
+                  </span>
+                </span>
+                <form action={unblockAction.bind(null, b.user_id)}>
+                  <button className="btn secondary compact" title="Frühere Freigaben kommen dadurch nicht zurück">
+                    Blockierung aufheben
+                  </button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p style={{ margin: 0 }}>Du hast niemanden blockiert.</p>
+        )}
       </section>
 
       <section className="card stack">

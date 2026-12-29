@@ -45,17 +45,17 @@ const ENV_VARS = [
   {
     name: 'SMTP_HOST / SMTP_*',
     required: false,
-    desc: 'Optional für E-Mail-Bestätigung, Passwort-Reset und Admin-Nachrichten. Ohne SMTP hilft das CLI-Admin-Werkzeug.',
+    desc: 'E-Mail-Bestätigung, Passwort-Reset, Admin-Nachrichten und Versand von Meldungen. Empfohlen, sobald sich andere registrieren können. Ohne SMTP hilft das CLI-Admin-Werkzeug.',
   },
   {
     name: 'IMPRINT_MARKDOWN / PRIVACY_MARKDOWN / TERMS_MARKDOWN',
     required: false,
-    desc: 'Text für /impressum, /datenschutz und optionale /nutzungsbedingungen als Markdown oder Datei (*_FILE). Vorlagen liegen in web/docs/. Ohne TERMS_MARKDOWN bleiben Nutzungsbedingungen ausgeblendet.',
+    desc: 'Text für /impressum, /datenschutz und optionale /nutzungsbedingungen als Markdown oder Datei (*_FILE). Vorlagen liegen in web/docs/. Mit TERMS_MARKDOWN müssen neue Konten den Nutzungsbedingungen zustimmen, und Web und App verlinken sie. Ohne bleiben sie ausgeblendet.',
   },
   {
     name: 'REPORT_EMAIL',
     required: false,
-    desc: 'Optionale Melde-E-Mail-Adresse (Art. 16 DSA) für den „Inhalt melden“-Button auf öffentlichen Seiten (/b/…, /w/…, /<username>). Leer = Button ausgeblendet.',
+    desc: 'Moderationsadresse: Meldungen zu Inhalten und Personen aus App und Web gehen per E-Mail dorthin (Art. 16 DSA). Ohne SMTP öffnet „Melden“ nur das Mailprogramm, und die Adresse ist öffentlich sichtbar. Leer = Melden ausgeblendet.',
   },
   {
     name: 'TRUST_PROXY_HOPS',
@@ -211,6 +211,12 @@ npm run lint`;
               </a>{' '}
               dokumentiert.
             </p>
+          </div>
+
+          <div className="alert warn" role="note">
+            <b>Können sich andere Leute registrieren?</b> Dann setze unbedingt auch <code className="mono">TERMS_MARKDOWN</code> (oder{' '}
+            <code className="mono">TERMS_MARKDOWN_FILE</code>), <code className="mono">REPORT_EMAIL</code> und <code className="mono">SMTP_*</code>. Erst damit gelten auf deiner
+            Instanz klare Regeln, und Nutzerinnen und Nutzer können dir Verstöße melden. Für die Moderation deiner Instanz bist du selbst zuständig.
           </div>
 
           <div className="table-wrap">

@@ -5,6 +5,7 @@ import { formatArea, formatDate, isGoneStatus, isUuid, notCutSince, POLLINATOR_R
 import { KV, PickBadge, SharedBadge, TreeRow, YieldChart } from '@/components/domain';
 import { Icon } from '@/components/Icon';
 import { Map } from '@/components/map/Map';
+import { ReportContentLink } from '@/components/ReportContentLink';
 import { requireUser } from '@/lib/auth/current';
 import { canEdit } from '@/lib/data/access';
 import { ensureMeadowShortId } from '@/lib/data/mutate';
@@ -52,6 +53,16 @@ export default async function MeadowPage(props: PageProps<'/app/meadows/[id]'>) 
               <Link href={`/w/${shortId}`} className="badge share" title="Öffentliche Flächenseite (QR)">
                 <Icon name="earth" size={16} /> Öffentliche Seite
               </Link>
+            ) : null}
+            {m.role !== 'owner' ? (
+              <ReportContentLink
+                path={`/app/meadows/${id}`}
+                mailLabel={`Fläche ${m.name} von @${m.owner_username}`}
+                options={[
+                  { type: 'meadow', id, label: `Fläche ${m.name}` },
+                  { type: 'user', id: m.owner_id, label: `${m.owner_name} (@${m.owner_username})` },
+                ]}
+              />
             ) : null}
           </div>
         </div>

@@ -4,6 +4,7 @@ import { sql } from 'drizzle-orm';
 
 import { isUuid, normalizeUsername, type ShareRole } from '@pomokat/shared';
 import { db, withWriteTx } from '../db';
+import { hasBlocked } from './blocks';
 
 /**
  * Freigaben: Der Eigentümer gibt eine Fläche (gilt für alle Bäume darauf)
@@ -57,6 +58,8 @@ export async function createShare(ownerId: string, scope: string, scopeId: strin
     const [target] = await tx.execute<{ id: string }>(sql`SELECT id FROM users WHERE username = ${uname} AND disabled_at IS NULL`);
     if (!target) return { ok: false, error: `Kein Konto mit dem Benutzernamen „${uname}“ gefunden.` } as const;
     if (target.id === ownerId) return { ok: false, error: 'Du kannst nicht mit dir selbst teilen.' } as const;
+    // Neutral formuliert: Wer blockiert wurde, soll es hier nicht erfahren
+    if (await hasBlocked(tx, target.id, ownerId)) return { ok: false, error: 'Eine Freigabe an dieses Konto ist nicht möglich.' } as const;
     const [row] = await tx.execute<{ id: string }>(sql`
       INSERT INTO shares (owner_id, target_user_id, scope, scope_id, role) VALUES (${ownerId}, ${target.id}, ${scope}, ${scopeId}, ${role})
       ON CONFLICT (scope, scope_id, target_user_id) DO UPDATE SET role = EXCLUDED.role, updated_at = now()
@@ -65,9 +68,11 @@ export async function createShare(ownerId: string, scope: string, scopeId: strin
   });
 }
 
+/** Rolle ändern. Legt nie eine Freigabe an: Eine durch Blockieren entfernte bleibt entfernt. */
 export async function updateShare(ownerId: string, shareId: string, role: string): Promise<boolean> {
   if (!isUuid(shareId) || (role !== 'read' && role !== 'edit')) return false;
-  const r = await db.execute(sql`UPDATE shares SET role = ${role}, updated_at = now() WHERE id = ${shareId} AND owner_id = ${ownerId} RETURNING id`);
+  const r = await db.execute(sql`UPDATE shares SET role = ${role}, updated_at = now() WHERE id = ${shareId} AND owner_id = ${ownerId}
+    AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.blocker_id = shares.target_user_id AND b.blocked_id = shares.owner_id) RETURNING id`);
   return r.length > 0;
 }
 

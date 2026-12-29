@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Alert, Platform, Pressable, View } from 'react-native';
 
 import { TreeRow } from '@/components/domain';
+import { ForeignContentActions } from '@/components/ReportButton';
 import { Sheet } from '@/components/Sheet';
 import { TaskList } from '@/components/TaskList';
 import { Button, Card, Field, Icon, Input, KeyValue, Row, Screen, SectionTitle, T } from '@/components/ui';
@@ -173,6 +174,10 @@ export default function MeadowScreen() {
             ))}
           </View>
         </>
+      ) : null}
+
+      {meadow.owner_id && settings?.accountId && meadow.owner_id !== settings.accountId ? (
+        <ForeignContentActions item={{ target: { type: 'meadow', id }, label: 'Diese Fläche', path: `/app/meadows/${id}` }} person={{ id: meadow.owner_id, name: meadow.owner_name ?? 'Diese Person' }} />
       ) : null}
 
       <Sheet visible={!!report} onClose={() => setReport(null)} title="Maßnahmennachweis">

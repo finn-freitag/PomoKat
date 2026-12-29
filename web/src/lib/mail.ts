@@ -47,6 +47,10 @@ function getTransport() {
     host: env.smtp.host,
     port: env.smtp.port,
     secure: env.smtp.secure,
+    // Ein nicht erreichbarer Mailserver soll zügig als Fehler zurückkommen (Standard: 2 bzw. 10 Minuten)
+    connectionTimeout: 15_000,
+    greetingTimeout: 15_000,
+    socketTimeout: 60_000,
     auth: env.smtp.user ? { user: env.smtp.user, pass: env.smtp.pass } : undefined,
   });
   return transport;
@@ -66,12 +70,14 @@ export async function checkMailTransport() {
   }
 }
 
-export async function sendMail(to: string, content: EmailContent) {
+/** `replyTo` nur mit einer geprüften Adresse aufrufen (als Objekt übergeben, damit nodemailer sie nicht als Liste liest). */
+export async function sendMail(to: string, content: EmailContent, opts: { replyTo?: string } = {}) {
   const t = getTransport();
   const m = renderMail(content);
   const info = await t.sendMail({
     from: env.smtp!.from,
     to,
+    ...(opts.replyTo ? { replyTo: { name: '', address: opts.replyTo } } : {}),
     subject: m.subject,
     text: m.text,
     html: m.html,

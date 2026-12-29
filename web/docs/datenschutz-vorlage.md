@@ -29,7 +29,7 @@ Beim Aufruf dieser Website verarbeitet unser Webserver bzw. Reverse-Proxy techni
 - **Rechtsgrundlage:** Berechtigtes Interesse (Art. 6 Abs. 1 lit. f DSGVO).
 - **Speicherdauer:** Server-Logfiles werden spätestens nach **[z. B. 7 oder 14 Tagen]** automatisch gelöscht oder anonymisiert.
 
-Zum Schutz vor Missbrauch (Brute-Force-Angriffe auf Anmeldung, Registrierung und E-Mail-Funktionen) speichert die Anwendung IP-Adressen vorübergehend im Arbeitsspeicher (Rate-Limiting, Art. 6 Abs. 1 lit. f DSGVO). Diese Einträge werden nach Ablauf des Zeitfensters (15 bis 60 Minuten) verworfen und nicht dauerhaft auf der Festplatte gespeichert.
+Zum Schutz vor Missbrauch (Brute-Force-Angriffe auf Anmeldung, Registrierung und E-Mail-Funktionen sowie massenhafte Meldungen) speichert die Anwendung IP-Adressen vorübergehend im Arbeitsspeicher (Rate-Limiting, Art. 6 Abs. 1 lit. f DSGVO). Diese Einträge werden nach Ablauf des Zeitfensters (15 bis 60 Minuten) verworfen und nicht dauerhaft auf der Festplatte gespeichert.
 
 ## 4. Cookies und lokaler Browserspeicher (§ 25 TDDDG)
 
@@ -45,6 +45,7 @@ Bei der Registrierung und Nutzung eines Kontos verarbeiten wir folgende Daten:
 
 - **Kontodaten:** E-Mail-Adresse, Benutzername (inkl. reservierter früherer Benutzernamen bei Namenswechsel), Anzeigename, Passwort (ausschließlich als kryptografischer Argon2id-Hash), optionale Profilangaben und Profilbild.
 - **Fachdaten:** Angelegte Flächen, Bäume (inkl. Koordinaten), Sorten, Bestimmungen, Pflege- und Ertragseinträge, geplante Maßnahmen, Fotos sowie Freigaben an andere Konten.
+- **Blockierte Personen:** Blockierst du jemanden, speichern wir, welches Konto du wann blockiert hast, damit diese Person dir nichts mehr freigeben kann. Die Liste siehst nur du (*Konto → Blockierte Personen*), sie ist Teil deines Datenexports. Der Eintrag wird gelöscht, wenn du die Blockierung aufhebst oder eines der beiden Konten gelöscht wird. Rechtsgrundlage ist unser berechtigtes Interesse und das der Nutzerinnen und Nutzer am Schutz vor Belästigung (Art. 6 Abs. 1 lit. f DSGVO).
 - **Sitzungsdaten:** Zur Sicherheit und Geräteverwaltung (abrufbar unter *Konto → Sitzungen & Geräte*) speichern wir pro Sitzung Gerätetyp/Browser (`User-Agent`), Zeitstempel (Erstellung, letzte Aktivität) sowie die **gekürzte IP-Adresse** (IPv4 `/24`, IPv6 `/48`).
 - **Foto-Metadaten:** Beim Hochladen von Fotos und Profilbildern entfernt der Server automatisch alle EXIF-, XMP- und IPTC-Metadaten (insbesondere GPS-Koordinaten und Gerätedaten).
 - **Rechtsgrundlage:** Vertragserfüllung bzw. Bereitstellung der Plattform (Art. 6 Abs. 1 lit. b DSGVO); Sitzungsübersicht zudem berechtigtes Interesse an der Kontosicherheit (Art. 6 Abs. 1 lit. f DSGVO).
@@ -65,7 +66,20 @@ Standardmäßig sind dein Profil sowie alle Flächen und Bäume privat. Erst wen
 
 Interne Felder wie Pflegenotizen, Eigentümer-/Adressangaben, Flurstücks- und Förderdaten, Vitalität, Schäden und Habitatmerkmale werden niemals öffentlich angezeigt.
 
-## 8. Externe Luftbild- und Kartenquellen
+## 8. Meldungen von Inhalten und Personen *(falls `REPORT_EMAIL` eingerichtet)*
+
+Meldest du in der App oder auf der Website einen Inhalt oder eine Person, schickt der Server die Meldung per E-Mail an unsere Meldeadresse. In der Anwendungsdatenbank wird sie nicht gespeichert.
+
+- **Daten der meldenden Person:** mit Konto Benutzername, Anzeigename und E-Mail-Adresse des Kontos, ohne Konto die angegebene E-Mail-Adresse, dazu Grund, freiwillige Beschreibung und Zeitpunkt. Deine IP-Adresse steht nicht in der Meldung. Sie wird nur für die Begrenzung der Anzahl kurzzeitig im Arbeitsspeicher gehalten (siehe Abschnitt 3).
+- **Daten der gemeldeten Person:** Bezeichnung und Link des Inhalts, Benutzername und Anzeigename der Person, der er gehört, bei Fotos auch der Person, die es hochgeladen hat.
+- **Server-Log:** Beim Versand wird der Betreff der E-Mail protokolliert (was gemeldet wurde, nicht von wem).
+- **Zweck und Rechtsgrundlage:** Prüfung von Hinweisen auf rechtswidrige Inhalte und Verstöße gegen die Nutzungsbedingungen. Soweit wir gesetzlich dazu verpflichtet sind, Art. 6 Abs. 1 lit. c DSGVO in Verbindung mit Art. 16 der Verordnung (EU) 2022/2065 (DSA), im Übrigen berechtigtes Interesse an einem sicheren Dienst (Art. 6 Abs. 1 lit. f DSGVO).
+- **Empfänger:** die Betreiber dieser Instanz und die beteiligten E-Mail-Anbieter (Versand siehe Abschnitt 6; Postfach der Meldeadresse: **[Name und Sitz des E-Mail-Anbieters]**).
+- **Speicherdauer:** Wir löschen Meldungen, sobald sie abschließend bearbeitet sind und keine gesetzlichen Pflichten oder offenen Rechtsfragen entgegenstehen, in der Regel nach **[z. B. 6 Monaten]**.
+
+*(Ohne SMTP ersetzen durch:)* Der Melden-Knopf öffnet dein eigenes E-Mail-Programm. Wir erhalten die Daten, die du uns mit dieser E-Mail schickst.
+
+## 9. Externe Luftbild- und Kartenquellen
 
 Für die Kartendarstellung können Luftbilder und Kartenkacheln externer Anbieter geladen werden. Dabei überträgt dein Browser bzw. die App technisch bedingt deine IP-Adresse an den jeweiligen Kachelserver. Der Browser sendet dabei keinen `Referer`-Header. Ausnahme ist OpenStreetMap: Die Nutzungsregeln verlangen ihn, übertragen wird nur die Domain dieser Website, nicht die aufgerufene Seite.
 
@@ -76,14 +90,14 @@ Für die Kartendarstellung können Luftbilder und Kartenkacheln externer Anbiete
   - amtliche Luftbilder (DOP) der Landesvermessung von Baden-Württemberg, Bayern, Brandenburg/Berlin, Hessen, Niedersachsen, Nordrhein-Westfalen, Rheinland-Pfalz, Sachsen und Thüringen (Behörden in Deutschland),
   - oder eine selbst eingetragene HTTPS-Kachel-URL.
 
-## 9. Optionale Diktierfunktion (Spracherkennung)
+## 10. Optionale Diktierfunktion (Spracherkennung)
 
 Die Diktierfunktion in Textfeldern wird ausschließlich auf deinen ausdrücklichen Klick auf die Mikrofon-Taste aktiviert (Art. 6 Abs. 1 lit. a DSGVO).
 
 - **Im Browser:** Nutzt die eingebaute Web Speech API deines Browsers. Je nach Browser (z. B. Chrome, Edge, Safari) können Sprachdaten zur Umwandlung in Text an Server des Browser-Herstellers (ggf. in den USA) übertragen werden.
 - **In der Android-App:** Nutzt die Spracherkennung des Betriebssystems (je nach Geräteeinstellung lokal auf dem Gerät oder über den eingestellten Sprachdienst).
 
-## 10. Mobile-App (PomoKat für Android)
+## 11. Mobile-App (PomoKat für Android)
 
 Die Android-App funktioniert vollständig offline und ohne Konto. Alle Daten bleiben lokal in einer SQLite-Datenbank und im App-Dateispeicher auf deinem Gerät, bis du dich aktiv mit dieser oder einer anderen PomoKat-Cloud verbindest.
 
@@ -91,7 +105,7 @@ Die Android-App funktioniert vollständig offline und ohne Konto. Alle Daten ble
 - **Anmeldedaten:** Access- und Refresh-Tokens werden verschlüsselt im sicheren Speicher des Betriebssystems (`expo-secure-store`) abgelegt.
 - **APK-Download:** Links zum Download der Android-App verweisen auf GitHub Releases (`github.com`). Erst beim Anklicken des Download-Links wird eine Verbindung zu GitHub (GitHub Inc., USA) hergestellt.
 
-## 11. Hosting und Empfänger
+## 12. Hosting und Empfänger
 
 Diese Instanz wird betrieben bei: **[Name und Anschrift des Hosting-Anbieters, z. B. Serverstandort Deutschland / EU, AVV nach Art. 28 DSGVO abgeschlossen]**.
 
@@ -99,13 +113,13 @@ Diese Instanz wird betrieben bei: **[Name und Anschrift des Hosting-Anbieters, z
 
 Eine sonstige Weitergabe deiner Daten an Dritte erfolgt nicht, es sei denn, wir sind gesetzlich dazu verpflichtet.
 
-## 12. Speicherdauer und Löschung
+## 13. Speicherdauer und Löschung
 
 - **Kontodaten und Inhalte:** Werden gespeichert, solange dein Konto besteht. Du kannst dein Konto jederzeit selbst unter *Konto → Konto löschen* vollständig löschen (oder dich per E-Mail an uns wenden).
 - **Wirkung der Löschung:** Mit der Kontolöschung werden dein Konto, alle eigenen Flächen, Bäume, Einträge, Fotos, Profilbild, Sitzungen, Tokens, Freigaben und reservierten Benutzernamen endgültig gelöscht. Sofern du über Freigaben an Einträgen anderer Nutzer mitgewirkt hast, wird dort dein Name bzw. deine Benutzer-ID anonymisiert.
 - **Automatische Bereinigung:** Abgelaufene Sitzungen (inkl. gekürzter IP-Adresse), abgelaufene E-Mail-Tokens sowie Dateien gelöschter Fotos werden regelmäßig automatisch entfernt.
 
-## 13. Deine Rechte (Betroffenenrechte)
+## 14. Deine Rechte (Betroffenenrechte)
 
 Du hast nach der DSGVO jederzeit folgende Rechte gegenüber dem Verantwortlichen:
 
@@ -115,7 +129,7 @@ Du hast nach der DSGVO jederzeit folgende Rechte gegenüber dem Verantwortlichen
 - **Einschränkung der Verarbeitung (Art. 18 DSGVO)** sowie **Widerspruch (Art. 21 DSGVO)** gegen Verarbeitungen auf Grundlage von Art. 6 Abs. 1 lit. f DSGVO.
 - **Widerruf erteilter Einwilligungen (Art. 7 Abs. 3 DSGVO)** jederzeit mit Wirkung für die Zukunft.
 
-## 14. Beschwerderecht bei einer Aufsichtsbehörde (Art. 77 DSGVO)
+## 15. Beschwerderecht bei einer Aufsichtsbehörde (Art. 77 DSGVO)
 
 Du hast das Recht, dich bei einer Datenschutz-Aufsichtsbehörde über die Verarbeitung deiner personenbezogenen Daten durch uns zu beschweren – insbesondere bei der für deinen Wohnort oder für unseren Sitz zuständigen Landesdatenschutzbehörde (**[Optional: Name und Website der zuständigen Landesdatenschutzbehörde]**).
 

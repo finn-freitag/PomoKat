@@ -59,6 +59,11 @@ export const LIMITS = {
   loginPerAccountTotal: { limit: 50, windowMs: 60 * 60_000 },
   /** Mails, die ein angemeldeter Nutzer auslösen kann (E-Mail-Änderung) */
   mailPerUser: { limit: 5, windowMs: 60 * 60_000 },
+  /** Meldungen angemeldeter Personen je Konto */
+  reportPerUser: { limit: 10, windowMs: 60 * 60_000 },
+  /** Meldungen ohne Anmeldung: je IP und für die ganze Instanz (viele IPs sollen das Postfach nicht fluten) */
+  reportPerIp: { limit: 3, windowMs: 60 * 60_000 },
+  reportGuestsTotal: { limit: 20, windowMs: 6 * 60 * 60_000 },
   signupPerIp: { limit: 5, windowMs: 60 * 60_000 },
   mailPerIp: { limit: 5, windowMs: 60 * 60_000 },
   refreshPerIp: { limit: 120, windowMs: 15 * 60_000 },

@@ -29,6 +29,7 @@ import { KV, PickBadge, SharedBadge, SpeciesBadge, StatusBadge, TreeStatusBadge,
 import { Icon } from '@/components/Icon';
 import { Map } from '@/components/map/Map';
 import { PhotoUpload } from '@/components/PhotoUpload';
+import { ReportContentLink } from '@/components/ReportContentLink';
 import { requireUser } from '@/lib/auth/current';
 import { canEdit } from '@/lib/data/access';
 import { getTree, getUserSettings, listGrafts, listLogs, listPhotos, listTasks, pollinationTrees } from '@/lib/data/queries';
@@ -95,6 +96,16 @@ export default async function TreePage(props: PageProps<'/app/trees/[id]'>) {
                 </Link>
               ) : null}
             </div>
+          ) : null}
+          {t.role !== 'owner' ? (
+            <ReportContentLink
+              path={`/app/trees/${id}`}
+              mailLabel={`Baum ${t.label ?? t.short_id} von @${t.owner_username}`}
+              options={[
+                { type: 'tree', id, label: `Baum ${t.label ?? t.short_id}` },
+                { type: 'user', id: t.owner_id, label: `${t.owner_name} (@${t.owner_username})` },
+              ]}
+            />
           ) : null}
         </div>
       </div>

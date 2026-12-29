@@ -1,12 +1,14 @@
 import { sql } from 'drizzle-orm';
 import {
   bigint,
+  check,
   doublePrecision,
   index,
   integer,
   jsonb,
   pgSequence,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -372,6 +374,24 @@ export const shares = pgTable(
     updated_at: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex('shares_scope_target_idx').on(t.scope, t.scope_id, t.target_user_id), index('shares_target_idx').on(t.target_user_id)],
+);
+
+/**
+ * Blockierte Personen: `blocked` kann `blocker` nichts mehr freigeben. Umgekehrt
+ * bleibt alles unverändert.
+ */
+export const userBlocks = pgTable(
+  'user_blocks',
+  {
+    blocker_id: uuid('blocker_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    blocked_id: uuid('blocked_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.blocker_id, t.blocked_id] }), index('user_blocks_blocked_idx').on(t.blocked_id), check('user_blocks_not_self', sql`${t.blocker_id} <> ${t.blocked_id}`)],
 );
 
 export type UserRow = typeof users.$inferSelect;

@@ -12,6 +12,7 @@ export * from './offlineMaps';
 export * from './pollination';
 export * from './profile';
 export * from './qr';
+export * from './report';
 export * from './search';
 export * from './sorting';
 export * from './stats';

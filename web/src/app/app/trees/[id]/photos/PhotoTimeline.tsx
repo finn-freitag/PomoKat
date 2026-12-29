@@ -5,12 +5,16 @@ import { useState, useTransition } from 'react';
 
 import { formatDate, MONTHS, PHOTO_GROUPS, PHOTO_KINDS, photoKindLabel, type PhotoKind } from '@pomokat/shared';
 import { Icon } from '@/components/Icon';
+import { ReportButton } from '@/components/ReportButton';
 import type { PhotoItem } from '@/lib/data/queries';
+import type { ReportChannel } from '@/lib/reports';
 import { deleteRecord, setTreeCover, updateRecord } from '../../../actions';
 
 const src = (id: string) => `/api/v1/photos/${id}/file`;
 
-export function PhotoTimeline({ photos, editable, isOwner, treeId, coverId }: { photos: PhotoItem[]; editable: boolean; isOwner: boolean; treeId: string; coverId: string | null }) {
+type ReportInfo = { channel: ReportChannel | null; userId: string; owner: { id: string; name: string } };
+
+export function PhotoTimeline({ photos, editable, isOwner, treeId, coverId, report }: { photos: PhotoItem[]; editable: boolean; isOwner: boolean; treeId: string; coverId: string | null; report: ReportInfo }) {
   const router = useRouter();
   const [kind, setKind] = useState<PhotoKind | null>(null);
   const [group, setGroup] = useState<(typeof PHOTO_GROUPS)[number]['value'] | null>(null);
@@ -160,6 +164,22 @@ export function PhotoTimeline({ photos, editable, isOwner, treeId, coverId }: { 
               </div>
             ) : null}
             {editable ? <PhotoEdit photo={open} pending={pending} onSave={(f) => start(async () => { await updateRecord('photos', open.id, f); setOpen(null); router.refresh(); })} onDelete={() => { if (window.confirm('Foto löschen?')) start(async () => { await deleteRecord('photos', open.id); setOpen(null); router.refresh(); }); }} /> : null}
+            {/* Fremd ist, was jemand anderes hochgeladen hat – auch am eigenen Baum */}
+            {report.channel && (open.created_by ?? report.owner.id) !== report.userId ? (
+              <div className="row" style={{ justifyContent: 'flex-end' }}>
+                <ReportButton
+                  channel={report.channel}
+                  path={src(open.id)}
+                  mailLabel={`Foto vom ${formatDate(open.taken_at)}`}
+                  options={[
+                    { type: 'photo', id: open.id, label: 'Dieses Foto' },
+                    open.created_by && open.created_by !== report.owner.id
+                      ? { type: 'user', id: open.created_by, label: open.user_name ?? 'Wer es hochgeladen hat' }
+                      : { type: 'user', id: report.owner.id, label: report.owner.name },
+                  ]}
+                />
+              </div>
+            ) : null}
             <button className="btn secondary" onClick={() => setOpen(null)}>
               Schließen
             </button>

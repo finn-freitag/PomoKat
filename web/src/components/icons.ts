@@ -1,6 +1,7 @@
 // Automatisch zusammengestellt: genutzte Material-Design-Icons (gleiche Namen wie in der App).
 import {
   mdiAccount,
+  mdiAccountCancelOutline,
   mdiAccountGroup,
   mdiAccountMultipleOutline,
   mdiAccountOutline,
@@ -134,6 +135,7 @@ export const ICONS: Record<string, string> = {
   'circle-slice-4': mdiCircleSlice4,
   'knife': mdiKnife,
   'account': mdiAccount,
+  'account-cancel-outline': mdiAccountCancelOutline,
   'account-group': mdiAccountGroup,
   'account-multiple-outline': mdiAccountMultipleOutline,
   'account-outline': mdiAccountOutline,

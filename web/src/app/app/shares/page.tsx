@@ -1,8 +1,10 @@
 import Link from 'next/link';
 
 import { isUuid, ROLE_LABELS, SHARE_ROLES } from '@pomokat/shared';
+import { BlockButton } from '@/components/BlockButton';
 import { ActionForm, SubmitButton } from '@/components/forms';
 import { Icon } from '@/components/Icon';
+import { ReportContentLink } from '@/components/ReportContentLink';
 import { requireUser } from '@/lib/auth/current';
 import { listMeadows, listTrees } from '@/lib/data/queries';
 import { sharesGiven, sharesReceived } from '@/lib/data/shares';
@@ -90,9 +92,20 @@ export default async function SharesPage(props: PageProps<'/app/shares'>) {
                     geteilt von {s.owner_name} (<Link href={`/${s.owner_username}`}>@{s.owner_username}</Link>) · {ROLE_LABELS[s.role]}
                   </span>
                 </span>
-                <form action={deleteShareAction.bind(null, s.id)}>
-                  <button className="btn ghost compact">Verlassen</button>
-                </form>
+                <span className="row" style={{ gap: 6 }}>
+                  <ReportContentLink
+                    path={s.scope === 'meadow' ? `/app/meadows/${s.scope_id}` : `/app/trees/${s.scope_id}`}
+                    mailLabel={`${s.scope_name ?? 'Freigabe'} von @${s.owner_username}`}
+                    options={[
+                      ...(s.scope_name ? [{ type: s.scope, id: s.scope_id, label: s.scope_name }] : []),
+                      { type: 'user', id: s.owner_id, label: `${s.owner_name} (@${s.owner_username})` },
+                    ]}
+                  />
+                  <BlockButton userId={s.owner_id} name={`${s.owner_name} (@${s.owner_username})`} />
+                  <form action={deleteShareAction.bind(null, s.id)}>
+                    <button className="btn ghost compact">Verlassen</button>
+                  </form>
+                </span>
               </li>
             ))}
           </ul>

@@ -76,6 +76,7 @@ export async function backupFor(userId: string, account: boolean) {
     out.sessions = await db.execute(sql`SELECT kind, device_name, user_agent, ip, created_at, last_used_at FROM sessions WHERE user_id = ${userId}`);
     out.shares_given = await db.execute(sql`SELECT s.scope, s.scope_id, s.role, u.username AS target, s.created_at FROM shares s JOIN users u ON u.id = s.target_user_id WHERE s.owner_id = ${userId}`);
     out.shares_received = await db.execute(sql`SELECT s.scope, s.scope_id, s.role, u.username AS owner, s.created_at FROM shares s JOIN users u ON u.id = s.owner_id WHERE s.target_user_id = ${userId}`);
+    out.blocked_users = await db.execute(sql`SELECT u.username, b.created_at FROM user_blocks b JOIN users u ON u.id = b.blocked_id WHERE b.blocker_id = ${userId}`);
     out.username_history = await db.execute(sql`SELECT old_username, created_at FROM username_redirects WHERE user_id = ${userId}`);
     out.hinweis = 'Fotodateien und Profilbild sind nicht eingebettet. Fotos lassen sich über /api/v1/photos/<id>/file und das Profilbild (falls vorhanden) über /api/v1/avatars/<account.id> abrufen. IP-Adressen in Sitzungen werden gekürzt (IPv4 /24, IPv6 /48) gespeichert.';
   }

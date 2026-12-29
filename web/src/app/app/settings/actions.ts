@@ -9,6 +9,7 @@ import type { FormState } from '@/components/forms';
 import { changeEmail, changePassword, changeUsername, deleteAccount, resendVerificationMail } from '@/lib/accounts';
 import { clearSessionCookie, requireAuth } from '@/lib/auth/current';
 import { revokeAllSessions, revokeSession } from '@/lib/auth/sessions';
+import { unblockUser } from '@/lib/data/blocks';
 import { db } from '@/lib/db';
 import { deletePhotoFile } from '@/lib/storage';
 
@@ -29,6 +30,12 @@ export async function saveUsernameAction(_: FormState, fd: FormData): Promise<Fo
   if (!r.ok) return { error: r.error };
   revalidatePath('/', 'layout');
   return { ok: 'Benutzername geändert. Der alte Name bleibt reserviert und leitet auf dein Profil weiter.' };
+}
+
+export async function unblockAction(userId: string) {
+  const a = await requireAuth();
+  await unblockUser(a.user.id, userId);
+  revalidatePath('/app/settings');
 }
 
 export async function resendVerifyAction(): Promise<FormState> {
