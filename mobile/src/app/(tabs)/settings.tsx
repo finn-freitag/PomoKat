@@ -25,6 +25,7 @@ const QUEUE_TEXT: Record<QueueState['reason'], string> = {
   'waiting-wifi': 'Warte auf WLAN …',
   offline: 'Offline – Upload folgt automatisch.',
   uploading: 'Upload läuft …',
+  'storage-full': 'Der Speicher in der Cloud ist voll. Die Fotos bleiben auf diesem Gerät und werden hochgeladen, sobald wieder Platz ist.',
   idle: 'Alles hochgeladen.',
 };
 

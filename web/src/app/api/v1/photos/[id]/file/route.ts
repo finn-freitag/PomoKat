@@ -7,6 +7,7 @@ import { authFromRequest } from '@/lib/auth/current';
 import { db, withWriteTx } from '@/lib/db';
 import { canEdit, canRead, treeRole } from '@/lib/data/access';
 import { isPhotoPublic } from '@/lib/data/public';
+import { fitsStorage, STORAGE_FULL_STATUS, storageFullMessage, withStorageLock } from '@/lib/data/storageLimit';
 import { env } from '@/lib/env';
 import { deletePhotoFile, FILE_RESPONSE_CSP, photoKey, readPhotoFile, savePhotoFile, sniffImage, stripMetadata } from '@/lib/storage';
 
@@ -61,6 +62,10 @@ export async function PUT(req: Request, ctx: Ctx) {
   if (p.deleted_at) return NextResponse.json({ error: 'Foto gelöscht' }, { status: 410 });
   if (!canEdit(await treeRole(db, auth.user.id, p.tree_id))) return NextResponse.json({ error: 'Keine Berechtigung' }, { status: 403 });
 
+  const storageFull = () => NextResponse.json({ error: storageFullMessage(p.owner_id === auth.user.id) }, { status: STORAGE_FULL_STATUS });
+  // Schon voll: ablehnen, bevor die Datei gelesen und verarbeitet wird
+  if (!(await fitsStorage(p.owner_id, 1, p.id))) return storageFull();
+
   const max = env.maxUploadMb * 1024 * 1024;
   const tooLarge = `Datei zu groß (max. ${env.maxUploadMb} MB)`;
   const up = await readUpload(req, max, tooLarge);
@@ -73,10 +78,15 @@ export async function PUT(req: Request, ctx: Ctx) {
   const { bytes, mime } = clean;
 
   const key = photoKey(p.owner_id, p.id, mime);
-  await savePhotoFile(key, bytes, mime);
-  if (p.file_key && p.file_key !== key) await deletePhotoFile(p.file_key).catch(() => {});
-  await withWriteTx((tx) =>
-    tx.execute(sql`UPDATE photos SET file_key = ${key}, file_mime = ${mime}, file_size = ${bytes.length}, server_seq = nextval('sync_seq') WHERE id = ${id}`),
-  );
+  const saved = await withStorageLock(p.owner_id, async () => {
+    if (!(await fitsStorage(p.owner_id, bytes.length, p.id))) return false;
+    await savePhotoFile(key, bytes, mime);
+    if (p.file_key && p.file_key !== key) await deletePhotoFile(p.file_key).catch(() => {});
+    await withWriteTx((tx) =>
+      tx.execute(sql`UPDATE photos SET file_key = ${key}, file_mime = ${mime}, file_size = ${bytes.length}, server_seq = nextval('sync_seq') WHERE id = ${id}`),
+    );
+    return true;
+  });
+  if (!saved) return storageFull();
   return NextResponse.json({ ok: true, size: bytes.length });
 }

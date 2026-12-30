@@ -10,6 +10,7 @@ import { PASSWORD_MIN } from '@/lib/auth/password';
 import { listSessions } from '@/lib/auth/sessions';
 import { listBlocks } from '@/lib/data/blocks';
 import { getUserSettings } from '@/lib/data/queries';
+import { fmtBytes, storageUsed } from '@/lib/data/storageLimit';
 import { env } from '@/lib/env';
 import { fmtDateTime } from '@/lib/i18n';
 import { mailEnabled } from '@/lib/mail';
@@ -21,7 +22,7 @@ export const metadata = { title: 'Konto' };
 export default async function SettingsPage() {
   const auth = await requireAuth();
   const u = auth.user;
-  const [settings, sessions, full, blocks] = await Promise.all([getUserSettings(u.id), listSessions(u.id), getUserById(u.id), listBlocks(u.id)]);
+  const [settings, sessions, full, blocks, used] = await Promise.all([getUserSettings(u.id), listSessions(u.id), getUserById(u.id), listBlocks(u.id), storageUsed(u.id)]);
   const pendingEmail = full?.pending_email ?? null;
   return (
     <div className="container page stack-lg" style={{ maxWidth: 860 }}>
@@ -154,6 +155,10 @@ export default async function SettingsPage() {
 
       <section className="card stack">
         <h2 style={{ margin: 0 }}>Deine Daten</h2>
+        <p style={{ margin: 0 }}>
+          Speicher für Fotos: <b>{fmtBytes(used)}</b>
+          {env.storageLimitBytes ? ` von ${fmtBytes(env.storageLimitBytes)}` : ''} belegt
+        </p>
         <div className="row">
           <a className="btn secondary" href="/api/v1/export/backup?account=1">
             <Icon name="database-export-outline" /> Vollständiger Datenexport (DSGVO)

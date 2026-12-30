@@ -20,13 +20,15 @@ import { authHeader, hasTokens } from './cloudAuth';
 export type QueueState = {
   pending: number;
   network: 'wifi' | 'cellular' | 'offline' | 'unknown';
-  reason: 'no-cloud' | 'waiting-wifi' | 'offline' | 'uploading' | 'idle';
+  reason: 'no-cloud' | 'waiting-wifi' | 'offline' | 'uploading' | 'storage-full' | 'idle';
   uploading: boolean;
   uploadedNow: number;
   totalNow: number;
 };
 
 let running = false;
+/** Beim letzten Durchlauf war der Speicher in der Cloud voll (Status 507). */
+let storageFull = false;
 let liveProgress = { uploadedNow: 0, totalNow: 0 };
 let liveState: QueueState = {
   pending: 0,
@@ -66,7 +68,7 @@ export async function getQueueState(): Promise<QueueState> {
     if (!settings?.cloudUrl || !settings.accountId || !tokens) reason = 'no-cloud';
     else if (network === 'offline') reason = 'offline';
     else if (settings.uploadWifiOnly && network !== 'wifi') reason = 'waiting-wifi';
-    else reason = 'idle';
+    else reason = storageFull ? 'storage-full' : 'idle';
   }
   const next: QueueState = {
     pending: pending.length,
@@ -105,7 +107,7 @@ function mimeFor(uri: string) {
 export async function processUploadQueue(opts?: { ignoreWifiOnly?: boolean }): Promise<void> {
   if (running || Platform.OS === 'web') return;
   const state = await getQueueState();
-  const canRun = state.reason === 'idle' || (opts?.ignoreWifiOnly && state.reason === 'waiting-wifi');
+  const canRun = state.reason === 'idle' || state.reason === 'storage-full' || (opts?.ignoreWifiOnly && state.reason === 'waiting-wifi');
   if (!canRun || state.pending === 0) return;
 
   running = true;
@@ -116,13 +118,17 @@ export async function processUploadQueue(opts?: { ignoreWifiOnly?: boolean }): P
     const s = await getSettings();
     const db = await getDb();
     // Nur Fotos, deren Zeile schon in der Cloud ist (server_seq gesetzt)
-    const photos = await db.getAllAsync<{ id: string; uri: string }>(
-      `SELECT id, uri FROM photos WHERE upload_status = 'pending' AND uri <> '' AND server_seq IS NOT NULL AND deleted_at IS NULL ORDER BY taken_at`,
+    const photos = await db.getAllAsync<{ id: string; uri: string; owner_id: string | null }>(
+      `SELECT id, uri, owner_id FROM photos WHERE upload_status = 'pending' AND uri <> '' AND server_seq IS NOT NULL AND deleted_at IS NULL ORDER BY taken_at`,
     );
     liveProgress = { uploadedNow: 0, totalNow: photos.length };
+    // Konten mit vollem Speicher: deren übrige Fotos in diesem Durchlauf nicht unnötig senden
+    const fullOwners = new Set<string>();
     await getQueueState();
 
     for (const p of photos) {
+      const owner = p.owner_id ?? s.accountId;
+      if (fullOwners.has(owner)) continue;
       const f = new File(p.uri);
       if (!f.exists) {
         await db.runAsync(`UPDATE photos SET upload_status = 'local_only' WHERE id = ?`, [p.id]);
@@ -138,6 +144,8 @@ export async function processUploadQueue(opts?: { ignoreWifiOnly?: boolean }): P
           await db.runAsync(`UPDATE photos SET upload_status = 'uploaded', remote_file = 1 WHERE id = ?`, [p.id]);
           liveProgress.uploadedNow++;
           await getQueueState();
+        } else if (res.status === 507) {
+          fullOwners.add(owner); // bleibt in der Warteschlange, bis wieder Platz ist
         } else if (res.status === 410 || res.status === 403 || res.status === 415 || res.status === 413) {
           // gelöscht, keine Berechtigung oder unbrauchbar: nicht endlos wiederholen
           await db.runAsync(`UPDATE photos SET upload_status = 'local_only' WHERE id = ?`, [p.id]);
@@ -147,6 +155,7 @@ export async function processUploadQueue(opts?: { ignoreWifiOnly?: boolean }): P
         break; // Netzproblem – später erneut
       }
     }
+    storageFull = fullOwners.size > 0;
     notifyChange();
   } finally {
     running = false;

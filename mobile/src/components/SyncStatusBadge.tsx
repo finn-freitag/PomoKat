@@ -17,6 +17,7 @@ const QUEUE_REASON_LABELS: Record<QueueState['reason'], string> = {
   'waiting-wifi': 'Wartet auf WLAN',
   offline: 'Offline – Upload folgt automatisch bei Netzverbindung',
   uploading: 'Foto-Upload läuft …',
+  'storage-full': 'Speicher in der Cloud voll – die Fotos bleiben auf diesem Gerät, bis wieder Platz ist',
   idle: 'Bereit / alles hochgeladen',
 };
 
@@ -77,13 +78,13 @@ export function useSyncSummary(): SyncSummary {
     tabBadgeColor = colors.accent;
   } else if (waitingCount > 0) {
     if (pendingPhotos > 0 && pendingSync === 0) {
-      shortLabel = queue.reason === 'waiting-wifi' ? `${pendingPhotos} WLAN` : `${pendingPhotos} Foto${pendingPhotos === 1 ? '' : 's'}`;
+      shortLabel = queue.reason === 'storage-full' ? 'Speicher voll' : queue.reason === 'waiting-wifi' ? `${pendingPhotos} WLAN` : `${pendingPhotos} Foto${pendingPhotos === 1 ? '' : 's'}`;
       icon = 'cloud-upload-outline';
     } else {
       shortLabel = isOfflineNotice || queue.network === 'offline' ? `Offline (${waitingCount})` : `${waitingCount} offen`;
       icon = isOfflineNotice || queue.network === 'offline' ? 'cloud-off-outline' : 'cloud-upload-outline';
     }
-    tone = isOfflineNotice || queue.reason === 'waiting-wifi' || queue.network === 'offline' ? 'warn' : 'info';
+    tone = isOfflineNotice || queue.reason === 'waiting-wifi' || queue.reason === 'storage-full' || queue.network === 'offline' ? 'warn' : 'info';
     tabBadge = waitingCount;
     tabBadgeColor = tone === 'warn' ? colors.warn : colors.info;
   } else {

@@ -40,6 +40,15 @@ function proxyHops(): number {
   return bool(process.env.TRUST_PROXY, true) ? 1 : 0;
 }
 
+/** Speicherlimit je Konto in Bytes (STORAGE_LIMIT_GB, Standard 2 GB, 0 = unbegrenzt). */
+function storageLimit(): number {
+  const raw = (process.env.STORAGE_LIMIT_GB ?? '').trim();
+  const gb = raw === '' ? 2 : Number(raw.replace(',', '.'));
+  if (Number.isFinite(gb) && gb >= 0) return Math.round(gb * 1024 ** 3);
+  console.warn(`[PomoKat] STORAGE_LIMIT_GB=${raw} ist ungültig – verwende 2.`);
+  return 2 * 1024 ** 3;
+}
+
 const adminEmail = (process.env.ADMIN_EMAIL ?? '').trim().toLowerCase();
 
 const baseUrl = (process.env.BASE_URL ?? 'http://localhost:3000').replace(/\/+$/, '');
@@ -62,6 +71,7 @@ export const env = {
   adminEmail,
   uploadDir: process.env.UPLOAD_DIR ?? '/data/uploads',
   maxUploadMb: Number(process.env.MAX_UPLOAD_MB ?? 15),
+  storageLimitBytes: storageLimit(),
   s3: process.env.S3_BUCKET
     ? {
         endpoint: (process.env.S3_ENDPOINT ?? '').replace(/\/+$/, ''),
